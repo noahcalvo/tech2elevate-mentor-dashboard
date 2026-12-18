@@ -1,0 +1,42 @@
+.scroll {
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font: 13px var(--font-sans);
+  color: var(--color-text);
+}
+.table caption {
+  padding: 12px;
+  text-align: left;
+  font-weight: 650;
+}
+.table th {
+  background: var(--color-page);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+.table th,
+.table td {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+.stickyHeader thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.stickyColumn tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-panel);
+}
+.stickyColumn.stickyHeader thead tr > :first-child {
+  z-index: 2;
+  background: var(--color-page);
+}

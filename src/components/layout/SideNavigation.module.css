@@ -1,0 +1,55 @@
+.sidebar {
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  padding: 30px 18px 20px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+.logo {
+  display: block;
+  color: var(--color-text);
+  margin: 1px 8px 46px;
+  font-size: 21px;
+  letter-spacing: -1.05px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.label {
+  padding: 0 12px;
+  margin: 20px 0 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  margin: 2px 0;
+  border-radius: 9px;
+  color: var(--color-text-secondary);
+  font-weight: 520;
+  text-decoration: none;
+}
+.active {
+  background: var(--color-active-nav);
+  color: var(--color-action);
+  font-weight: 650;
+}
+.account {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.account button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

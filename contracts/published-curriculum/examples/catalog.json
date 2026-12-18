@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "mainLessons": [
+    {
+      "id": "main-basics",
+      "kind": "main",
+      "title": "Page basics",
+      "summary": "Explore the structure of a page.",
+      "learningGoals": ["Recognize common page elements."],
+      "bodyMarkdown": "## Start\n\nCreate a simple page.",
+      "publicNotesMarkdown": "Try changing the heading to describe your page.",
+      "deliverables": [
+        {
+          "id": "main-basics-page",
+          "description": "Create a page with a heading.",
+          "required": true
+        }
+      ],
+      "sourceUrl": "https://example.test/lessons/basics",
+      "difficulty": "Beginner",
+      "sideLessons": [
+        {
+          "id": "side-design",
+          "kind": "side",
+          "title": "Design choices",
+          "summary": "Explore a few visual design choices.",
+          "learningGoals": ["Compare two visual treatments."],
+          "bodyMarkdown": "## Compare\n\nTry two different appearances.",
+          "deliverables": [
+            {
+              "id": "side-design-compare",
+              "description": "Compare two visual treatments.",
+              "required": true
+            }
+          ],
+          "sideLessons": [
+            {
+              "id": "side-components",
+              "kind": "side",
+              "title": "Reusable components",
+              "summary": "Explore a small reusable page component.",
+              "learningGoals": ["Identify a reusable page element."],
+              "bodyMarkdown": "## Create\n\nMake one element reusable.",
+              "deliverables": [
+                {
+                  "id": "side-components-reuse",
+                  "description": "Identify an element that can be reused.",
+                  "required": true
+                },
+                {
+                  "id": "side-components-element",
+                  "description": "Create one reusable element.",
+                  "required": false
+                }
+              ],
+              "sideLessons": []
+            }
+          ]
+        },
+        {
+          "id": "side-accessibility",
+          "kind": "side",
+          "title": "Readable pages",
+          "summary": "Explore a simple way to make pages easier to read.",
+          "learningGoals": ["Recognize a clear page heading."],
+          "bodyMarkdown": "## Review\n\nCheck that the page has a clear heading.",
+          "deliverables": [
+            {
+              "id": "side-accessibility-heading",
+              "description": "Add a clear page heading.",
+              "required": true
+            }
+          ],
+          "sideLessons": []
+        }
+      ]
+    },
+    {
+      "id": "main-styles",
+      "kind": "main",
+      "title": "Page styles",
+      "summary": "Explore how styles change a page.",
+      "learningGoals": ["Describe a simple style rule."],
+      "bodyMarkdown": "## Experiment\n\nChange the appearance of an element.",
+      "deliverables": [
+        {
+          "id": "main-styles-rule",
+          "description": "Apply a style to an element.",
+          "required": true
+        }
+      ],
+      "sideLessons": []
+    }
+  ]
+}

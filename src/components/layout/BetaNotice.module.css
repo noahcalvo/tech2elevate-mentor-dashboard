@@ -1,0 +1,17 @@
+.notice {
+  position: relative;
+  padding: 4px var(--content-padding);
+}
+.panel {
+  color: var(--color-text-secondary);
+  max-width: 720px;
+  padding: 10px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.notice button {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}

@@ -1,0 +1,7 @@
+.page {
+  padding: clamp(24px, 5vw, 60px);
+  background: var(--color-page);
+}
+.details {
+  overflow: auto;
+}

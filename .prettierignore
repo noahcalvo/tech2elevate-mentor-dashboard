@@ -1,0 +1,6 @@
+node_modules/
+build/
+# Format dotfiles
+!.*
+**/next-env.d.ts
+.agent-tmp/

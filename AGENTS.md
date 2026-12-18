@@ -1,0 +1,9 @@
+# Project guardrails
+
+- Read `proposal.md` for the broader project idea; confirm the current task's scope before making consequential decisions.
+- Make small, reversible implementation decisions independently. Ask before changing scope, making consequential architecture decisions, deploying, or spending money.
+- Avoid copying real student data into test fixtures or logs.
+- Keep secrets out of the repository, prompts, and logs.
+- Before asking the user for information needed to proceed, try to retrieve non-secret information yourself using available, authorized read-only tools. If the user must retrieve or configure something, include the most direct known link and navigation steps; say when a direct link is unverified. Never request secret values or connection strings in chat.
+- Run checks relevant to the change; report what passed and what could not be verified.
+- Preserve existing work and avoid destructive changes.

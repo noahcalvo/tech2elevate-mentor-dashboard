@@ -1,0 +1,42 @@
+.shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  background: var(--color-page);
+}
+.main {
+  min-width: 0;
+}
+.content {
+  max-width: 1320px;
+  margin: auto;
+  padding: 30px var(--content-padding) 38px;
+}
+.stage {
+  /* Shared links need dark-surface colors even when the OS is in light mode. */
+  --color-action: #a6e584;
+  --color-focus: var(--color-action);
+  min-height: 100vh;
+  background: var(--color-presenter);
+  color: #edf2ec;
+}
+.skip {
+  position: fixed;
+  top: -100px;
+  left: 8px;
+  z-index: 100;
+  background: var(--color-panel);
+  color: var(--color-text);
+  padding: 10px;
+}
+.skip:focus {
+  top: 8px;
+}
+@media (max-width: 959px) {
+  .shell {
+    display: block;
+  }
+  .content {
+    padding: 24px;
+  }
+}

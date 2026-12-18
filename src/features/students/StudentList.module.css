@@ -1,0 +1,56 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel);
+  min-width: 0;
+}
+.page > header {
+  margin-bottom: 4px;
+}
+.page > header h1 {
+  margin: 0;
+}
+.headerActions,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.toolbar {
+  margin-bottom: 15px;
+}
+.toolbar > :first-child {
+  flex: 1 1 15rem;
+  max-width: 22.5rem;
+}
+.toolbar select {
+  min-width: 9rem;
+}
+.content {
+  min-width: 0;
+}
+.content > p {
+  color: var(--color-text-secondary);
+}
+.count {
+  font-size: 12px;
+  text-align: end;
+}
+.notice {
+  margin: 0;
+  color: var(--color-text);
+}
+.dialogIntro {
+  margin: 0 0 14px;
+  color: var(--color-text-secondary);
+}
+@media (max-width: 560px) {
+  .toolbar > :first-child {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .toolbar select {
+    min-width: 0;
+  }
+}

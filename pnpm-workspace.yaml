@@ -1,0 +1,11 @@
+# always save the exact version of a new dependency
+saveExact: true
+
+# set to false to suppress the update notification when using an older version of
+# pnpm than the latest.
+updateNotifier: false
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+  'unrs-resolver': true

@@ -1,0 +1,301 @@
+import { randomUUID } from 'node:crypto'
+
+import { lessons } from '@/features/curriculum/lessons'
+import { recordAudit } from './audit'
+
+import type { DeliverableState } from '@/features/curriculum/progress'
+import type { Actor } from './actor'
+import type { Database, Queryable } from './database'
+import type { SchoolScope } from './scope'
+import { SchoolNotFoundError } from './schools'
+
+type Student = {
+  id: string
+  name: string
+  mentorName: string
+  schoolId: string
+  archived: boolean
+}
+type StudentDetails = Pick<Student, 'name' | 'mentorName' | 'schoolId'>
+const studentColumns =
+  'id, name, mentor_name AS "mentorName", school_id AS "schoolId", archived'
+export type LessonReview = {
+  deliverables: Record<string, DeliverableState>
+  understanding:
+    'not_yet_assessed' | 'needs_support' | 'developing' | 'confident'
+}
+type AuditedLessonReview = LessonReview & { lessonId: string }
+type AuditEvent = {
+  actorId: string
+  actorName: string
+  action: string
+  before: Student | AuditedLessonReview | null
+  after: Student | AuditedLessonReview
+  createdAt: Date
+}
+
+export class StudentNotFoundError extends Error {}
+export class InvalidReviewError extends Error {}
+export class ReviewConflictError extends Error {}
+export class StudentConflictError extends Error {}
+
+function sameReview(
+  current: LessonReview | null,
+  expected: LessonReview | null,
+) {
+  if (!current || !expected) return current === expected
+  if (!expected.deliverables || typeof expected.deliverables !== 'object') {
+    return false
+  }
+  const keys = Object.keys(current.deliverables)
+  return (
+    current.understanding === expected.understanding &&
+    keys.length === Object.keys(expected.deliverables).length &&
+    keys.every(
+      (key) => current.deliverables[key] === expected.deliverables[key],
+    )
+  )
+}
+
+async function lockStudent(
+  transaction: Queryable,
+  scope: SchoolScope,
+  id: string,
+) {
+  const result = await transaction.query<Student>(
+    `SELECT ${studentColumns} FROM students WHERE id = $1 AND NOT archived FOR UPDATE`,
+    [id],
+  )
+  const student = result.rows[0]
+  if (!student || !scope.has(student.schoolId)) {
+    throw new StudentNotFoundError('Student not found')
+  }
+  return student
+}
+
+async function requireSchool(
+  transaction: Queryable,
+  scope: SchoolScope,
+  id: string,
+) {
+  if (!scope.has(id)) throw new SchoolNotFoundError('School not found')
+  const result = await transaction.query(
+    'SELECT 1 FROM schools WHERE id = $1',
+    [id],
+  )
+  if (!result.rows.length) throw new SchoolNotFoundError('School not found')
+}
+
+export function createStudentStore(database: Database) {
+  return {
+    async createStudent(
+      actor: Actor,
+      scope: SchoolScope,
+      input: StudentDetails,
+    ) {
+      const student: Student = { id: randomUUID(), ...input, archived: false }
+      return database.transaction(async (transaction) => {
+        await requireSchool(transaction, scope, student.schoolId)
+        await transaction.query(
+          'INSERT INTO students (id, name, mentor_name, school_id) VALUES ($1, $2, $3, $4)',
+          [student.id, student.name, student.mentorName, student.schoolId],
+        )
+        await recordAudit(
+          transaction,
+          actor,
+          { studentId: student.id },
+          'student.created',
+          null,
+          student,
+        )
+        return student
+      })
+    },
+
+    async updateStudent(
+      actor: Actor,
+      scope: SchoolScope,
+      id: string,
+      input: StudentDetails,
+      expected: StudentDetails,
+    ) {
+      return database.transaction(async (transaction) => {
+        const before = await lockStudent(transaction, scope, id)
+        await requireSchool(transaction, scope, input.schoolId)
+        if (
+          !expected ||
+          before.name !== expected.name ||
+          before.mentorName !== expected.mentorName ||
+          before.schoolId !== expected.schoolId
+        ) {
+          throw new StudentConflictError('Student changed since it was loaded')
+        }
+        const after = { ...before, ...input }
+        await transaction.query(
+          'UPDATE students SET name = $1, mentor_name = $2, school_id = $3 WHERE id = $4',
+          [after.name, after.mentorName, after.schoolId, id],
+        )
+        await recordAudit(
+          transaction,
+          actor,
+          { studentId: id },
+          'student.updated',
+          before,
+          after,
+        )
+        return after
+      })
+    },
+
+    async archiveStudent(actor: Actor, scope: SchoolScope, id: string) {
+      return database.transaction(async (transaction) => {
+        const before = await lockStudent(transaction, scope, id)
+        const after = { ...before, archived: true }
+        await transaction.query(
+          'UPDATE students SET archived = true WHERE id = $1',
+          [id],
+        )
+        await recordAudit(
+          transaction,
+          actor,
+          { studentId: id },
+          'student.archived',
+          before,
+          after,
+        )
+        return after
+      })
+    },
+
+    async saveLessonReview(
+      actor: Actor,
+      scope: SchoolScope,
+      studentId: string,
+      lessonId: string,
+      review: LessonReview,
+      expected: LessonReview | null,
+    ) {
+      const lesson = lessons.find((item) => item.id === lessonId)
+      const validStates = ['not_yet_checked', 'present', 'not_yet_complete']
+      const validUnderstanding = [
+        'not_yet_assessed',
+        'needs_support',
+        'developing',
+        'confident',
+      ]
+      if (
+        !lesson ||
+        !review ||
+        expected === undefined ||
+        !review.deliverables ||
+        !validUnderstanding.includes(review.understanding) ||
+        Object.keys(review.deliverables).length !==
+          lesson.deliverables.length ||
+        lesson.deliverables.some(
+          (item) => !validStates.includes(review.deliverables[item.id]),
+        )
+      ) {
+        throw new InvalidReviewError('Invalid lesson review')
+      }
+
+      return database.transaction(async (transaction) => {
+        await lockStudent(transaction, scope, studentId)
+        const existing = await transaction.query<LessonReview>(
+          'SELECT deliverables, understanding FROM lesson_reviews WHERE student_id = $1 AND lesson_id = $2',
+          [studentId, lessonId],
+        )
+        if (!sameReview(existing.rows[0] ?? null, expected)) {
+          throw new ReviewConflictError('Review changed since it was loaded')
+        }
+        await transaction.query(
+          `INSERT INTO lesson_reviews (student_id, lesson_id, deliverables, understanding)
+           VALUES ($1, $2, $3::jsonb, $4)
+           ON CONFLICT (student_id, lesson_id) DO UPDATE SET deliverables = EXCLUDED.deliverables, understanding = EXCLUDED.understanding`,
+          [
+            studentId,
+            lessonId,
+            JSON.stringify(review.deliverables),
+            review.understanding,
+          ],
+        )
+        const before = existing.rows[0]
+          ? { ...existing.rows[0], lessonId }
+          : null
+        await recordAudit(
+          transaction,
+          actor,
+          { studentId },
+          'lesson.reviewed',
+          before,
+          { ...review, lessonId },
+        )
+        return review
+      })
+    },
+
+    async getLessonReview(
+      scope: SchoolScope,
+      studentId: string,
+      lessonId: string,
+    ) {
+      const result = await database.query<LessonReview>(
+        `SELECT r.deliverables, r.understanding
+         FROM lesson_reviews r JOIN students s ON s.id = r.student_id
+         WHERE r.student_id = $1 AND r.lesson_id = $2 AND s.school_id = ANY($3::text[])`,
+        [studentId, lessonId, [...scope]],
+      )
+      return result.rows[0] ?? null
+    },
+
+    async listStudents(scope: SchoolScope) {
+      const result = await database.query<Student>(
+        `SELECT ${studentColumns} FROM students
+         WHERE NOT archived AND school_id = ANY($1::text[]) ORDER BY created_at, id`,
+        [[...scope]],
+      )
+      return result.rows
+    },
+
+    async getStudent(scope: SchoolScope, id: string) {
+      const result = await database.query<Student>(
+        `SELECT ${studentColumns} FROM students
+         WHERE id = $1 AND NOT archived AND school_id = ANY($2::text[])`,
+        [id, [...scope]],
+      )
+      return result.rows[0] ?? null
+    },
+
+    async listReviews(scope: SchoolScope, studentId: string) {
+      const result = await database.query<
+        AuditedLessonReview & { hasReview: boolean }
+      >(
+        `SELECT r.lesson_id AS "lessonId", r.deliverables, r.understanding,
+                r.student_id IS NOT NULL AS "hasReview"
+         FROM students s LEFT JOIN lesson_reviews r ON r.student_id = s.id
+         WHERE s.id = $1 AND s.school_id = ANY($2::text[])
+         ORDER BY r.lesson_id`,
+        [studentId, [...scope]],
+      )
+      if (result.rows.length === 0) return null
+      return result.rows.flatMap(({ hasReview, ...review }) =>
+        hasReview ? [review] : [],
+      )
+    },
+
+    async listAudit(scope: SchoolScope, studentId: string) {
+      const result = await database.query<AuditEvent & { hasEvent: boolean }>(
+        `SELECT a.actor_id AS "actorId", a.actor_name AS "actorName", a.action,
+                a.before_value AS "before", a.after_value AS "after", a.created_at AS "createdAt",
+                a.id IS NOT NULL AS "hasEvent"
+         FROM students s LEFT JOIN audit_events a ON a.student_id = s.id
+         WHERE s.id = $1 AND s.school_id = ANY($2::text[])
+         ORDER BY a.id`,
+        [studentId, [...scope]],
+      )
+      if (result.rows.length === 0) return null
+      return result.rows.flatMap(({ hasEvent, ...event }) =>
+        hasEvent ? [event] : [],
+      )
+    },
+  }
+}

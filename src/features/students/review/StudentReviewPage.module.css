@@ -1,0 +1,50 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel);
+  min-width: 0;
+}
+.profile {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+}
+.profile > header {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.profile h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.avatar > span {
+  width: 60px;
+  height: 60px;
+  font-size: 20px;
+}
+@media (max-width: 560px) {
+  .profile {
+    gap: 10px;
+  }
+  .avatar > span {
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+}
+.lessonContext {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+  max-width: 26rem;
+}
+.lessonContext select {
+  min-width: 0;
+  max-width: 100%;
+}
+.lessonContext > p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}

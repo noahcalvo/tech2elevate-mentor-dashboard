@@ -1,0 +1,18 @@
+.field {
+  display: grid;
+  gap: 5px;
+  font-family: var(--font-sans);
+}
+.label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--color-text);
+}
+.hint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.error {
+  font-size: 12px;
+  color: var(--color-error);
+}

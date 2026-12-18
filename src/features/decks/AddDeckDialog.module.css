@@ -1,0 +1,51 @@
+.dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.form {
+  display: grid;
+  gap: 14px;
+}
+.form select {
+  width: 100%;
+}
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.dropzone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  justify-items: center;
+  min-width: 0;
+  padding: 16px;
+  text-align: center;
+  border: 1px dashed var(--color-text-secondary);
+  border-radius: var(--radius-control);
+  background: var(--color-page);
+}
+.dropzone p {
+  margin: 0;
+}
+.dropzone > div {
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+.file {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.progress {
+  width: 100%;
+  accent-color: var(--color-action);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 6px;
+}

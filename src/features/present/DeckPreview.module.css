@@ -1,0 +1,39 @@
+.preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.box {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-presenter);
+  color: #edf2ec;
+}
+.box canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.fallback {
+  align-content: center;
+  padding: 12px;
+  text-align: center;
+}
+.fallback p {
+  margin: 0;
+}
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.details small {
+  display: block;
+  color: var(--color-text-secondary);
+}

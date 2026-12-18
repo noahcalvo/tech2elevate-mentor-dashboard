@@ -1,0 +1,20 @@
+.tabs {
+  display: flex;
+  gap: 29px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 22px;
+}
+.tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 550 14px var(--font-sans);
+  padding: 0 2px 13px;
+  cursor: pointer;
+}
+.tab[aria-selected='true'] {
+  color: var(--color-action);
+  border-bottom-color: var(--color-action);
+  font-weight: 650;
+}

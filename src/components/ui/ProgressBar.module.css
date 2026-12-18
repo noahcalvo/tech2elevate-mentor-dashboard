@@ -1,0 +1,12 @@
+.bar {
+  height: 6px;
+  background: var(--color-remaining);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--color-complete);
+  border-radius: inherit;
+}

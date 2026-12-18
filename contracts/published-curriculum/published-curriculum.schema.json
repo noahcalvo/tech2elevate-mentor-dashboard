@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Published curriculum catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "mainLessons"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "mainLessons": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mainLesson" }
+    }
+  },
+  "$defs": {
+    "nonBlankString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "deliverable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "required"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "description": { "$ref": "#/$defs/nonBlankString" },
+        "required": { "type": "boolean" }
+      }
+    },
+    "lesson": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "summary",
+        "learningGoals",
+        "bodyMarkdown",
+        "deliverables",
+        "sideLessons"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "kind": { "type": "string", "enum": ["main", "side"] },
+        "title": { "$ref": "#/$defs/nonBlankString" },
+        "summary": { "$ref": "#/$defs/nonBlankString" },
+        "learningGoals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonBlankString" }
+        },
+        "bodyMarkdown": { "$ref": "#/$defs/nonBlankString" },
+        "publicNotesMarkdown": { "$ref": "#/$defs/nonBlankString" },
+        "deliverables": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deliverable" },
+          "contains": {
+            "type": "object",
+            "required": ["required"],
+            "properties": { "required": { "const": true } }
+          },
+          "minContains": 1
+        },
+        "sourceUrl": {
+          "type": "string",
+          "pattern": "^https?://[^\\s/]+(?:[/?#][^\\s]*)?$"
+        },
+        "difficulty": { "$ref": "#/$defs/nonBlankString" },
+        "sideLessons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sideLesson" }
+        }
+      }
+    },
+    "mainLesson": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/lesson" },
+        { "properties": { "kind": { "const": "main" } } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "sideLesson": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/lesson" },
+        { "properties": { "kind": { "const": "side" } } }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

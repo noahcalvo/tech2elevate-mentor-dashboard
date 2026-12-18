@@ -1,0 +1,11 @@
+.icon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.complete {
+  background: var(--color-complete);
+  border-color: var(--color-complete);
+}

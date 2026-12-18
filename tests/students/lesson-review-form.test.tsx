@@ -1,0 +1,248 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+
+import { LessonReviewForm } from '../../src/features/students/review/LessonReviewForm'
+import type { Lesson } from '../../src/features/curriculum/lessons'
+import type { Detail, Review } from '../../src/features/students/review/types'
+
+const lesson: Lesson = {
+  id: 'lesson-1',
+  title: 'Product card',
+  description: 'Build a product card.',
+  sourceUrl: 'https://tech2elevate.com/curriculum',
+  understandingPrompt: 'Why use a grid?',
+  deliverables: [
+    { id: 'name', description: 'Product name', required: true },
+    { id: 'image', description: 'Product image', required: true },
+    { id: 'extra', description: 'Optional styling', required: false },
+  ],
+}
+const initial = {
+  deliverables: {
+    name: 'present' as const,
+    image: 'not_yet_checked' as const,
+    extra: 'not_yet_checked' as const,
+  },
+  understanding: 'not_yet_assessed' as const,
+}
+const emptyDetail: Detail = {
+  student: {
+    id: 'avery',
+    name: 'Avery Chen',
+    mentorName: 'Jordan Rivera',
+    schoolId: 'school-maple',
+  },
+  reviews: [],
+  audit: [],
+}
+const response = (status = 200) =>
+  ({ ok: status === 200, status, json: async () => ({}) }) as Response
+const choice = (group: string, option: string) =>
+  within(screen.getByRole('group', { name: group })).getByRole('radio', {
+    name: option,
+  })
+const show = (
+  props: Partial<React.ComponentProps<typeof LessonReviewForm>> = {},
+) =>
+  render(
+    <LessonReviewForm
+      studentId="avery"
+      lesson={lesson}
+      refresh={async () => emptyDetail}
+      onDirtyChange={() => {}}
+      {...props}
+    />,
+  )
+
+afterEach(() => jest.restoreAllMocks())
+
+it('records work and understanding independently', () => {
+  show({ initial })
+  expect(screen.getByText('1 of 3 present')).toBeInTheDocument()
+  fireEvent.click(choice('Product image', 'Present'))
+  expect(screen.getByText('2 of 3 present')).toBeInTheDocument()
+  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  expect(choice('Product image', 'Present')).toBeChecked()
+})
+
+it('explains the selected understanding level', () => {
+  show()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  expect(
+    screen.getByText('Developing: Explains parts with prompts.'),
+  ).toHaveAttribute('aria-live', 'polite')
+})
+
+it('shows the four understanding options with identical styling classes', () => {
+  show()
+  const radios = [
+    'Not yet assessed',
+    'Needs support',
+    'Developing',
+    'Confident',
+  ].map((option) => choice('Understanding', option) as HTMLInputElement)
+  const classes = radios.map((radio) => radio.labels?.[0].className)
+  expect(classes[0]).toBeTruthy()
+  expect(classes).toEqual(Array(4).fill(classes[0]))
+})
+
+it('keeps the save bar visible and announces save results', async () => {
+  let finish: (value: Response) => void = () => {}
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve
+  })
+  const fetcher = jest.spyOn(global, 'fetch').mockReturnValue(pending)
+  show({ initial })
+  const saveBar = within(screen.getByRole('region', { name: 'Review actions' }))
+  expect(saveBar.getByRole('status')).toHaveTextContent('No changes')
+  expect(screen.getByRole('button', { name: 'Save review' })).toBeDisabled()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  expect(saveBar.getByRole('status')).toHaveTextContent('Unsaved changes')
+  expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  expect(saveBar.getByRole('status')).toHaveTextContent('Saving…')
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
+    deliverables: initial.deliverables,
+    understanding: 'developing',
+    expected: initial,
+  })
+  await act(async () => {
+    finish(response())
+    await pending
+  })
+  expect(saveBar.getByRole('status')).toHaveTextContent('Review saved.')
+  expect(saveBar.getByRole('button', { name: 'Save review' })).toBeVisible()
+})
+
+it('keeps the draft and offers retry when saving fails', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response(500))
+  show()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The review could not be saved. Please try again.',
+  )
+  expect(choice('Understanding', 'Developing')).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Save review' })).toBeEnabled()
+})
+
+it('offers to load the latest review after a conflict', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response(409))
+  show()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This review was changed by another mentor. Your draft has not been saved.',
+  )
+  expect(
+    screen.getByRole('button', { name: 'Discard draft and load latest' }),
+  ).toBeEnabled()
+  expect(
+    screen.queryByRole('button', { name: 'Discard changes' }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(choice('Understanding', 'Confident'))
+  expect(screen.getByRole('button', { name: 'Save review' })).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'Discard draft and load latest' }),
+  ).toBeEnabled()
+})
+
+it('loads the latest review and uses it as the next save baseline without a prop update', async () => {
+  const latest: Omit<Review, 'lessonId'> = {
+    deliverables: {
+      name: 'not_yet_complete',
+      image: 'present',
+      extra: 'not_yet_checked',
+    },
+    understanding: 'confident',
+  }
+  const detail: Detail = {
+    student: emptyDetail.student,
+    reviews: [{ lessonId: 'lesson-1', ...latest }],
+    audit: [],
+  }
+  const fetcher = jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(response(409))
+    .mockResolvedValueOnce(response())
+  show({ initial, refresh: async () => detail })
+  fireEvent.click(choice('Understanding', 'Developing'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  await screen.findByRole('alert')
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Discard draft and load latest' }),
+  )
+  await waitFor(() =>
+    expect(choice('Understanding', 'Confident')).toBeChecked(),
+  )
+  expect(choice('Product name', 'Not yet complete')).toBeChecked()
+  expect(choice('Product image', 'Present')).toBeChecked()
+  expect(screen.getByText('No changes')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save review' })).toBeDisabled()
+  fireEvent.click(choice('Understanding', 'Needs support'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  await screen.findByText('Review saved.')
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
+    deliverables: latest.deliverables,
+    understanding: 'needs_support',
+    expected: latest,
+  })
+})
+
+it('discards a draft back to the saved review', () => {
+  show({ initial })
+  fireEvent.click(choice('Product name', 'Not yet complete'))
+  fireEvent.click(choice('Understanding', 'Developing'))
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(choice('Product name', 'Present')).toBeChecked()
+  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+  expect(screen.getByText('No changes')).toBeInTheDocument()
+})
+
+it('offers the next student only after a successful save', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response())
+  show({
+    nextStudent: {
+      name: 'Elijah Brooks',
+      href: '/students/elijah?lesson=lesson-1',
+    },
+  })
+  expect(
+    screen.queryByRole('link', { name: /Next student/ }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  expect(
+    await screen.findByRole('link', { name: 'Next student: Elijah Brooks' }),
+  ).toHaveAttribute('href', '/students/elijah?lesson=lesson-1')
+})
+
+it('defaults missing reviews to unchecked and not assessed', () => {
+  show()
+  expect(choice('Product name', 'Not yet checked')).toBeChecked()
+  expect(choice('Optional styling (optional)', 'Not yet checked')).toBeChecked()
+  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+})
+
+it('does not mark a lesson without required deliverables complete', () => {
+  show({ lesson: { ...lesson, deliverables: [] } })
+  expect(screen.getByText('0 of 0 present')).toBeInTheDocument()
+  expect(screen.queryByText('Complete')).not.toBeInTheDocument()
+})
+
+it('shows the suggested question before understanding choices', () => {
+  show()
+  expect(
+    screen
+      .getByText('Why use a grid?')
+      .compareDocumentPosition(choice('Understanding', 'Not yet assessed')) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
