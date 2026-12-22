@@ -1,0 +1,33 @@
+.intro {
+  margin: 0 0 14px;
+  color: var(--color-text-secondary);
+}
+.outcome,
+.failed {
+  margin: 0 0 14px;
+}
+.failed {
+  color: var(--color-error);
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+.student {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.details {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

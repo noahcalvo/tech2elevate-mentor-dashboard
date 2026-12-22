@@ -18,9 +18,9 @@ export async function GET(_request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   return respond(async () => {
-    const { actor } = await requireViewer()
+    const viewer = await requireViewer()
     requireJson(request)
     const { deckId } = await context.params
-    return Response.json(await getDeckStore().removeDeck(actor, deckId))
+    return Response.json(await getDeckStore().removeDeck(viewer, deckId))
   })
 }

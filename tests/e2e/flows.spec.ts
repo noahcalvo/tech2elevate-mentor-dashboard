@@ -124,12 +124,18 @@ test('a mentor cannot create invites', async ({ page, signInAs }) => {
   await signInAs('mentor')
   await page.goto('/schools/maple-grove/people')
   await expect(
-    page.getByRole('heading', { name: "We couldn't find that page" }),
+    page.getByRole('heading', {
+      level: 1,
+      name: "You don't have permission to view this page",
+    }),
   ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Invite someone' }),
+  ).toHaveCount(0)
   const result = await page.request.post('/api/schools/maple-grove/invites', {
     data: { role: 'mentor' },
   })
-  expect([403, 404]).toContain(result.status())
+  expect(result.status()).toBe(403)
 })
 
 test('an existing member sees the Overview note without using up the invite', async ({
@@ -310,12 +316,47 @@ test('People is the only current sidebar link when an owner opens a school', asy
 
 test('a mentor cannot open People or Schools', async ({ page, signInAs }) => {
   await signInAs('mentor')
-  for (const path of ['/schools/maple-grove/people', '/schools']) {
+  const main = page.getByRole('main')
+  const messages = new Set<string>()
+  for (const path of [
+    '/schools/maple-grove/people',
+    '/schools/lakeside/people',
+    '/schools/no-such-school/people',
+    '/schools',
+  ]) {
     await page.goto(path)
     await expect(
-      page.getByRole('heading', { name: "We couldn't find that page" }),
+      main.getByRole('heading', {
+        level: 1,
+        name: "You don't have permission to view this page",
+      }),
     ).toBeVisible()
+    await expect(
+      main.getByText(
+        'If you need access, ask a school admin or a program owner.',
+      ),
+    ).toBeVisible()
+    messages.add(await main.innerText())
   }
+  expect(messages.size).toBe(1)
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(
+        main.getByRole('link', { name: 'Return to this week' }),
+      ).toBeInViewport()
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width)
+    }
+  }
+
+  await main.getByRole('link', { name: 'Return to this week' }).click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Overview' }),
+  ).toBeVisible()
 })
 
 test('an admin changes the active week in Class settings and the Overview banner follows; browsing another lesson does not', async ({

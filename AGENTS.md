@@ -8,6 +8,10 @@
 - Run checks relevant to the change; report what passed and what could not be verified.
 - Preserve existing work and avoid destructive changes.
 
+## UI work
+
+- Before changing the UI, read `Tech2Elevate-UX-V2-Design-Package/DESIGN_V2.md`.
+
 ## Coordinating agents
 
 - If you are asked to orchestrate, read `docs/agentic-development.md`, then the newest `*-orchestration-brief.md` in `docs/superpowers/specs/`. Git ignores that folder, so the brief exists only in the owner's main checkout. If it's missing, ask the owner.

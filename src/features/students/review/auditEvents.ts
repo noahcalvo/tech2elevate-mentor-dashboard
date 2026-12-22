@@ -34,6 +34,7 @@ export function describeAuditEvent(event: Audit, schools: readonly School[]) {
             'student.created': 'Student created',
             'student.updated': 'Student updated',
             'student.archived': 'Student archived',
+            'student.restored': 'Student restored',
           } as Record<string, string>
         )[event.action] ?? 'Student change')
   const details: string[] = []
