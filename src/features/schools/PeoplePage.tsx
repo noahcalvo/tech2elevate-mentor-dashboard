@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
-import NotFoundPage from '@/app/not-found'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { PageHeader } from '@/components/PageHeader'
 import { EmptyState, InlineError, LoadingState } from '@/components/states'
@@ -17,6 +16,7 @@ import type { Member } from '@/server/storage/memberships'
 import type { SchoolRole } from '@/server/auth'
 import { AdminFormDialog } from './AdminFormDialog'
 import { changeSchoolData, useAdminList } from './adminRequests'
+import { hasLostAccess, NoPermission } from './NoPermission'
 import { PendingInvitesTable, type InviteRow } from './PendingInvitesTable'
 import styles from './AdminPages.module.css'
 
@@ -74,10 +74,19 @@ export function PeoplePage({
     )
   }
 
+  async function changePeople(...request: Parameters<typeof changeSchoolData>) {
+    try {
+      return await changeSchoolData(...request)
+    } catch (error) {
+      if (await hasLostAccess(path)) deny()
+      throw error
+    }
+  }
+
   async function save(member: MemberRow, form: FormData) {
     const role = String(form.get('role'))
     if (role === member.role) return
-    const response = await changeSchoolData(
+    const response = await changePeople(
       `${path}/${encodeURIComponent(member.userId)}`,
       'PATCH',
       'Unable to change role. Try again.',
@@ -96,7 +105,7 @@ export function PeoplePage({
   }
 
   async function createInvite(form: FormData) {
-    const response = await changeSchoolData(
+    const response = await changePeople(
       invitesPath,
       'POST',
       'Unable to create an invite. Try again.',
@@ -122,7 +131,7 @@ export function PeoplePage({
     setRemoving(true)
     setRemoveError('')
     try {
-      await changeSchoolData(endpoint, 'DELETE', fallback)
+      await changePeople(endpoint, 'DELETE', fallback)
       if (isInvite) {
         opener.current = inviteButton.current ?? listRegion.current
         invites.update((rows) =>
@@ -144,7 +153,8 @@ export function PeoplePage({
     }
   }
 
-  if (result.kind === 'denied') return <NotFoundPage />
+  if (result.kind === 'denied' || invites.result.kind === 'denied')
+    return <NoPermission />
   return (
     <div className={styles.page} ref={listRegion} tabIndex={-1}>
       <PageHeader
@@ -280,9 +290,6 @@ export function PeoplePage({
             message={invites.result.message}
             onRetry={invites.retry}
           />
-        )}
-        {invites.result.kind === 'denied' && (
-          <InlineError message="You can no longer manage invites for this school." />
         )}
         {invites.result.kind === 'ready' && (
           <PendingInvitesTable
