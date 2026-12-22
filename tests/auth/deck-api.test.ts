@@ -13,6 +13,7 @@ import { getDeckFiles } from '../../src/server/decks/runtime'
 import { createMemoryDeckFileStore } from '../decks/memory-deck-file-store'
 import { getDeckStore } from '../../src/server/storage/runtime'
 import { DeckNotFoundError } from '../../src/server/storage/decks'
+import { ForbiddenError } from '../../src/server/authErrors'
 import { mockViewer, testViewer } from '../helpers/viewer'
 
 jest.mock('@/server/auth', () =>
@@ -122,7 +123,8 @@ describe('with a viewer', () => {
   })
 
   it('lists a lesson’s decks and reports whether storage is configured', async () => {
-    store.listDecks.mockResolvedValue([deck])
+    const listed = { ...deck, canRemove: false }
+    store.listDecks.mockResolvedValue([listed])
 
     const response = await listDecks(
       new Request('http://localhost/x'),
@@ -134,7 +136,11 @@ describe('with a viewer', () => {
       lessonContext(),
     )
 
-    expect(await response.json()).toEqual({ configured: true, decks: [deck] })
+    expect(await response.json()).toEqual({
+      configured: true,
+      decks: [listed],
+    })
+    expect(store.listDecks).toHaveBeenCalledWith('week-3', testViewer())
     expect((await unconfigured.json()).configured).toBe(false)
     const unknown = await listDecks(
       new Request('http://localhost/x'),
@@ -284,12 +290,29 @@ describe('with a viewer', () => {
     expect((await delet('text/plain')).status).toBe(400)
     expect(store.removeDeck).not.toHaveBeenCalled()
     expect((await delet('application/json')).status).toBe(200)
-    expect(store.removeDeck).toHaveBeenCalledWith(
-      { id: 'real-user', name: 'Real Mentor' },
-      'deck-1',
-    )
+    expect(store.removeDeck).toHaveBeenCalledWith(testViewer(), 'deck-1')
     store.removeDeck.mockRejectedValue(new DeckNotFoundError())
     expect((await delet('application/json')).status).toBe(404)
+  })
+
+  it('answers 403 when a school admin may not remove a deck, and keeps its file', async () => {
+    const admin = testViewer({ schools: { 'school-maple': 'admin' } })
+    mockViewer(admin)
+    await seed()
+    store.removeDeck.mockRejectedValue(new ForbiddenError())
+
+    const response = await removeDeck(
+      new Request('http://localhost/x', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+      }),
+      deckContext(),
+    )
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'Not allowed' })
+    expect(store.removeDeck).toHaveBeenCalledWith(admin, 'deck-1')
+    expect(await files.head(objectKey)).toEqual({ sizeBytes: pdf.length })
   })
 
   it('file redirects to a presigned URL only when signed in', async () => {

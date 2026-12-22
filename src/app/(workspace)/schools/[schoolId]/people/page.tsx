@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { NoPermission } from '@/features/schools/NoPermission'
 import { PeoplePage } from '@/features/schools/PeoplePage'
 import { getViewer } from '@/server/auth'
 import { getSchoolStore } from '@/server/storage/runtime'
@@ -14,7 +15,7 @@ export default async function Page({
     !viewer ||
     (!viewer.programOwner && viewer.memberships.get(schoolId) !== 'admin')
   )
-    notFound()
+    return <NoPermission />
   const school = await getSchoolStore().getSchool(new Set([schoolId]), schoolId)
   if (!school) notFound()
   return (

@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
-import NotFoundPage from '@/app/not-found'
 import { PageHeader } from '@/components/PageHeader'
 import { EmptyState, InlineError, LoadingState } from '@/components/states'
 import { Button } from '@/components/ui/Button'
@@ -14,12 +13,13 @@ import { InviteLinkResult } from '@/features/invites/InviteLinkResult'
 import type { School, SchoolSummary } from '@/server/storage/schools'
 import { AdminFormDialog } from './AdminFormDialog'
 import { changeSchoolData, useAdminList } from './adminRequests'
+import { hasLostAccess, NoPermission } from './NoPermission'
 import styles from './AdminPages.module.css'
 
 const path = '/api/program/schools'
 
 export function SchoolsPage() {
-  const { result, retry, update } = useAdminList<SchoolSummary>(
+  const { result, retry, update, deny } = useAdminList<SchoolSummary>(
     path,
     'Unable to load schools. Try again.',
   )
@@ -35,7 +35,10 @@ export function SchoolsPage() {
       {
         name: String(form.get('name')).trim(),
       },
-    )
+    ).catch(async (error: unknown) => {
+      if (await hasLostAccess(path)) deny()
+      throw error
+    })
     const {
       school,
       adminInvite,
@@ -51,7 +54,7 @@ export function SchoolsPage() {
     return <InviteLinkResult url={adminInvite.url} />
   }
 
-  if (result.kind === 'denied') return <NotFoundPage />
+  if (result.kind === 'denied') return <NoPermission />
   return (
     <div className={styles.page}>
       <PageHeader
