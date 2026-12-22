@@ -5,6 +5,7 @@ import {
   createDeckStore,
   DeckNotFoundError,
 } from '../../src/server/storage/decks'
+import { ForbiddenError } from '../../src/server/authErrors'
 import { readMigrations } from './migrations'
 
 import type { Database } from '../../src/server/storage/database'
@@ -13,6 +14,15 @@ describe('PostgreSQL deck storage', () => {
   let postgres: PGlite
   let database: Database
   const mentor = { id: 'mentor-a', name: 'Mentor A' }
+  const uploader = { actor: mentor, programOwner: false }
+  const other = {
+    actor: { id: 'mentor-b', name: 'Mentor B' },
+    programOwner: false,
+  }
+  const owner = {
+    actor: { id: 'owner', name: 'Program Owner' },
+    programOwner: true,
+  }
   const input = (id: string, lessonId = 'week-3') => ({
     id,
     lessonId,
@@ -50,7 +60,7 @@ describe('PostgreSQL deck storage', () => {
     const second = await store.createDeck(mentor, input('second'))
     await store.createDeck(mentor, input('other', 'week-4'))
 
-    const decks = await store.listDecks('week-3')
+    const decks = await store.listDecks('week-3', uploader)
 
     expect(decks.map((deck) => deck.id)).toEqual(['second', 'first'])
     expect(decks[0]).toEqual(second)
@@ -75,16 +85,82 @@ describe('PostgreSQL deck storage', () => {
     const store = createDeckStore(database)
     await store.createDeck(mentor, input('one'))
 
-    const removed = await store.removeDeck(mentor, 'one')
+    const removed = await store.removeDeck(uploader, 'one')
 
     expect(removed.id).toBe('one')
-    expect(await store.listDecks('week-3')).toEqual([])
+    expect(await store.listDecks('week-3', uploader)).toEqual([])
     expect(await store.getDeck('one')).toBeNull()
-    await expect(store.removeDeck(mentor, 'one')).rejects.toBeInstanceOf(
+    await expect(store.removeDeck(uploader, 'one')).rejects.toBeInstanceOf(
       DeckNotFoundError,
     )
-    await expect(store.removeDeck(mentor, 'nope')).rejects.toBeInstanceOf(
+    await expect(store.removeDeck(uploader, 'nope')).rejects.toBeInstanceOf(
       DeckNotFoundError,
     )
+  })
+
+  it('lets only the uploader or a program owner remove a deck', async () => {
+    const store = createDeckStore(database)
+    await store.createDeck(mentor, input('one'))
+    await store.createDeck(mentor, input('two'))
+    const rows = async () =>
+      (await postgres.query('SELECT * FROM decks ORDER BY id')).rows
+    const before = await rows()
+
+    // Matching the typed or recorded name does not prove ownership.
+    for (const name of ['Mentor B', 'Sam P.', mentor.name]) {
+      await expect(
+        store.removeDeck({ ...other, actor: { id: 'mentor-b', name } }, 'one'),
+      ).rejects.toBeInstanceOf(ForbiddenError)
+    }
+    expect(await rows()).toEqual(before)
+
+    await store.removeDeck(uploader, 'one')
+    await store.removeDeck(owner, 'two')
+    expect(await rows()).toMatchObject([
+      { id: 'one', removed_by_id: 'mentor-a', removed_by_name: 'Mentor A' },
+      { id: 'two', removed_by_id: 'owner', removed_by_name: 'Program Owner' },
+    ])
+    await expect(store.removeDeck(other, 'one')).rejects.toBeInstanceOf(
+      DeckNotFoundError,
+    )
+  })
+
+  it('lets only a program owner remove a deck with no uploader on record', async () => {
+    const store = createDeckStore(database)
+    await store.createDeck(mentor, input('one'))
+    await postgres.query(`UPDATE decks SET uploaded_by_id = ''`)
+
+    expect(await store.listDecks('week-3', uploader)).toMatchObject([
+      { canRemove: false },
+    ])
+    await expect(store.removeDeck(uploader, 'one')).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
+    expect((await store.removeDeck(owner, 'one')).id).toBe('one')
+  })
+
+  it('flags the decks each viewer can remove without exposing the uploader', async () => {
+    const store = createDeckStore(database)
+    const created = await store.createDeck(mentor, input('one'))
+
+    expect(created.canRemove).toBe(true)
+    for (const [viewer, canRemove] of [
+      [uploader, true],
+      [other, false],
+      [owner, true],
+    ] as const) {
+      expect(await store.listDecks('week-3', viewer)).toEqual([
+        { ...created, canRemove },
+      ])
+    }
+    expect(Object.keys(created).sort()).toEqual([
+      'canRemove',
+      'id',
+      'instructorName',
+      'lessonId',
+      'name',
+      'sizeBytes',
+      'uploadedAt',
+    ])
   })
 })
