@@ -129,6 +129,24 @@ it('migrates an empty schema, persists reviews across reconnects and rolls back 
       winner,
     )
     expect(await store.listAudit(scope, concurrentStudent.id)).toHaveLength(2)
+    await store.archiveStudent(
+      { id: 'mentor-a', name: 'Mentor A' },
+      scope,
+      concurrentStudent.id,
+    )
+    const restoreOutcomes = await Promise.allSettled(
+      ['mentor-a', 'mentor-b'].map((id) =>
+        store.restoreStudent({ id, name: id }, scope, concurrentStudent.id),
+      ),
+    )
+    expect(
+      restoreOutcomes.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1)
+    const restoreRejection = restoreOutcomes.find(
+      (result) => result.status === 'rejected',
+    )
+    expect(restoreRejection?.reason).toBeInstanceOf(StudentConflictError)
+    expect(await store.listAudit(scope, concurrentStudent.id)).toHaveLength(4)
     await expect(
       store.updateStudent(
         { id: '', name: 'Mentor B' },
