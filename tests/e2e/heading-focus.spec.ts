@@ -72,8 +72,57 @@ test.describe('narrow navigation dialog', () => {
 
   test('focuses the heading after following a link', async ({ page }) => {
     await page.goto('/')
+    const documents: string[] = []
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) documents.push(request.url())
+    })
     await page.getByRole('button', { name: 'Menu' }).click()
     await sideLink(page, 'Students').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(heading(page, 'Students')).toBeFocused()
+    expect(documents).toEqual([])
+  })
+
+  for (const [gesture, options] of [
+    ['modifier', { modifiers: ['ControlOrMeta'] }],
+    ['middle', { button: 'middle' }],
+  ] as const)
+    test(`opens a link in a new tab with a ${gesture} click`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/')
+      await page.getByRole('button', { name: 'Menu' }).click()
+      const opened = context.waitForEvent('page')
+      await sideLink(page, 'Students').click(options)
+      const tab = await opened
+      await expect(tab).toHaveURL(/\/students$/)
+      await expect(heading(tab, 'Students')).toBeVisible()
+      await expect(page).toHaveURL(/:3100\/$/)
+      await expect(page.getByRole('dialog')).toBeVisible()
+    })
+
+  test('asks before a link discards unsaved changes', async ({ page }) => {
+    await page.goto(`/students/${students.maple.id}?lesson=week-1`)
+    const choice = page.getByRole('radio', { name: 'Developing' })
+    // Styled radios hide the native input, so choose it by keyboard.
+    await choice.focus()
+    await page.keyboard.press('Space')
+    await expect(choice).toBeChecked()
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await sideLink(page, 'Students').click()
+    const confirm = page.getByRole('dialog', {
+      name: 'Discard unsaved changes?',
+    })
+    await confirm.getByRole('button', { name: 'Stay' }).click()
+    await expect(confirm).toHaveCount(0)
+    await expect(page).toHaveURL(/\/students\/avery-meadow\?lesson=week-1/)
+    await page.getByRole('button', { name: 'Close navigation' }).click()
+    await expect(choice).toBeChecked()
+
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await sideLink(page, 'Students').click()
+    await confirm.getByRole('button', { name: 'Discard changes' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(heading(page, 'Students')).toBeFocused()
   })
