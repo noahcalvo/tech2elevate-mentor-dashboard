@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures'
-import { screenshotDeck, screenshotInviteToken, students } from './seed-data'
+import { openScreen, routes, themes, viewports } from './screens'
+import { students } from './seed-data'
 
 import type { Locator } from '@playwright/test'
 
@@ -41,91 +42,18 @@ async function expectReadableSurface(text: Locator, colorScheme: string) {
   }).toPass({ timeout: 5000 })
 }
 
-const routes = [
-  { slug: 'home', path: '/', heading: 'Overview' },
-  { slug: 'students', path: '/students', heading: 'Students' },
-  {
-    slug: 'students-progress',
-    path: `/students?school=${students.lakeside.schoolId}&view=progress`,
-    heading: 'Students',
-  },
-  {
-    slug: 'student',
-    path: `/students/${students.maple.id}`,
-    heading: students.maple.name,
-  },
-  { slug: 'curriculum', path: '/curriculum', heading: 'Curriculum' },
-  { slug: 'curriculum-week-1', path: '/curriculum/week-1', heading: 'Kickoff' },
-  { slug: 'present', path: '/present', heading: 'Teach' },
-  { slug: 'upload-deck', path: '/present', heading: 'Teach' },
-  {
-    slug: 'activate-week',
-    path: '/present?school=maple-grove',
-    heading: 'Teach',
-  },
-  { slug: 'people', path: '/schools/maple-grove/people', heading: 'People' },
-  {
-    slug: 'invite',
-    path: `/invite/${screenshotInviteToken}`,
-    heading: 'Join Maple Grove on tech2elevate',
-  },
-  { slug: 'schools', path: '/schools', heading: 'Schools' },
-  {
-    slug: 'stage',
-    path: `/present/${screenshotDeck.id}`,
-    heading: screenshotDeck.name,
-  },
-]
-
-const viewports = [
-  { width: 1440, height: 1000 },
-  { width: 390, height: 844 },
-  { width: 320, height: 640 },
-]
-
 for (const viewport of viewports) {
-  for (const colorScheme of ['light', 'dark'] as const) {
+  for (const colorScheme of themes) {
     test.describe(`${viewport.width}px ${colorScheme}`, () => {
       test.use({ viewport, colorScheme })
 
       for (const route of routes) {
         test(`captures ${route.slug}`, async ({ page, signInAs }) => {
-          if (route.slug !== 'invite')
-            await signInAs(
-              route.slug === 'students-progress'
-                ? 'otherSchool'
-                : route.slug === 'people' || route.slug === 'activate-week'
-                  ? 'admin'
-                  : route.slug === 'schools'
-                    ? 'owner'
-                    : 'mentor',
-            )
-          await page.goto(route.path)
-          await expect(
-            page.getByRole('heading', { level: 1, name: route.heading }),
-          ).toBeVisible()
+          await openScreen(page, signInAs, route)
           if (route.slug.startsWith('student')) {
             expect(
               await page.evaluate(() => document.documentElement.scrollWidth),
             ).toBe(viewport.width)
-          }
-
-          if (route.slug === 'home' || route.slug === 'students') {
-            await expect(
-              page.getByRole('link', { name: /Review Avery Meadow/ }),
-            ).toBeVisible()
-          } else if (route.slug === 'present') {
-            await expect(
-              page.getByRole('radio', { name: /Kickoff demo/ }),
-            ).toBeChecked()
-          }
-
-          if (
-            ['present', 'upload-deck', 'activate-week'].includes(route.slug)
-          ) {
-            await expect(
-              page.getByLabel(`First slide of ${screenshotDeck.name}`),
-            ).toHaveAttribute('data-rendered', 'true')
           }
 
           if (route.slug === 'home') {
@@ -240,19 +168,14 @@ for (const viewport of viewports) {
               colorScheme,
             )
           } else if (route.slug === 'stage') {
-            await expect(
-              page.getByTestId('presenter-stage').locator('canvas'),
-            ).toHaveAttribute('data-rendered', 'true')
             await expectReadableSurface(
               page.getByRole('link', { name: 'Exit' }),
               'dark',
             )
           } else if (route.slug === 'upload-deck') {
-            await page.getByRole('button', { name: 'Add PDF deck' }).click()
             const dialog = page.getByRole('dialog', {
               name: 'Add a slide deck',
             })
-            await expect(dialog).toBeVisible()
             await expect(async () => {
               const dropZone = await dialog
                 .getByRole('group', { name: 'PDF drop zone' })
@@ -273,12 +196,7 @@ for (const viewport of viewports) {
             )
             await page.evaluate(() => window.scrollTo(0, 0))
           } else if (route.slug === 'activate-week') {
-            await page.getByRole('button', { name: 'Class settings' }).click()
             const dialog = page.getByRole('dialog', { name: /Class settings/ })
-            await expect(dialog).toBeVisible()
-            await dialog
-              .getByLabel('Active week for Maple Grove')
-              .selectOption('week-2')
             const confirm = dialog.getByRole('button', {
               name: 'Change active week for Maple Grove',
             })
