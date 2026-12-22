@@ -1,4 +1,5 @@
 import { ForbiddenError } from '../authErrors'
+import { recordAudit } from './audit'
 
 import type { Actor } from './actor'
 import type { Database } from './database'
@@ -44,23 +45,34 @@ function toDeck<Row extends DeckRow>({ uploadedAt, ...rest }: Row) {
 export function createDeckStore(database: Database) {
   return {
     async createDeck(actor: Actor, input: NewDeck): Promise<ListedDeck> {
-      const result = await database.query<DeckRow>(
-        `INSERT INTO decks (id, lesson_id, instructor_name, name, object_key,
-           size_bytes, uploaded_by_id, uploaded_by_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING ${deckColumns}`,
-        [
-          input.id,
-          input.lessonId,
-          input.instructorName,
-          input.name,
-          input.objectKey,
-          input.sizeBytes,
-          actor.id,
-          actor.name,
-        ],
-      )
-      return { ...toDeck(result.rows[0]), canRemove: true }
+      return database.transaction(async (transaction) => {
+        const result = await transaction.query<DeckRow>(
+          `INSERT INTO decks (id, lesson_id, instructor_name, name, object_key,
+             size_bytes, uploaded_by_id, uploaded_by_name)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING ${deckColumns}`,
+          [
+            input.id,
+            input.lessonId,
+            input.instructorName,
+            input.name,
+            input.objectKey,
+            input.sizeBytes,
+            actor.id,
+            actor.name,
+          ],
+        )
+        const deck = toDeck(result.rows[0])
+        await recordAudit(
+          transaction,
+          actor,
+          { deckId: deck.id },
+          'deck.added',
+          null,
+          deck,
+        )
+        return { ...deck, canRemove: true }
+      })
     },
 
     async listDecks(
@@ -91,22 +103,33 @@ export function createDeckStore(database: Database) {
       { actor, programOwner }: DeckViewer,
       id: string,
     ): Promise<Deck> {
-      const result = await database.query<DeckRow>(
-        `UPDATE decks
-         SET removed_at = now(), removed_by_id = $3, removed_by_name = $4
-         WHERE id = $1 AND removed_at IS NULL AND ${mayRemove}
-         RETURNING ${deckColumns}`,
-        [id, programOwner, actor.id, actor.name],
-      )
-      if (!result.rows[0]) {
-        const existing = await database.query(
-          'SELECT 1 FROM decks WHERE id = $1 AND removed_at IS NULL',
-          [id],
+      return database.transaction(async (transaction) => {
+        const result = await transaction.query<DeckRow>(
+          `UPDATE decks
+           SET removed_at = now(), removed_by_id = $3, removed_by_name = $4
+           WHERE id = $1 AND removed_at IS NULL AND ${mayRemove}
+           RETURNING ${deckColumns}`,
+          [id, programOwner, actor.id, actor.name],
         )
-        if (existing.rows[0]) throw new ForbiddenError('Not allowed')
-        throw new DeckNotFoundError('Deck not found')
-      }
-      return toDeck(result.rows[0])
+        if (!result.rows[0]) {
+          const existing = await transaction.query(
+            'SELECT 1 FROM decks WHERE id = $1 AND removed_at IS NULL',
+            [id],
+          )
+          if (existing.rows[0]) throw new ForbiddenError('Not allowed')
+          throw new DeckNotFoundError('Deck not found')
+        }
+        const deck = toDeck(result.rows[0])
+        await recordAudit(
+          transaction,
+          actor,
+          { deckId: id },
+          'deck.removed',
+          deck,
+          null,
+        )
+        return deck
+      })
     },
   }
 }

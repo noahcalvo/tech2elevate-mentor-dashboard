@@ -50,6 +50,96 @@ describe('PostgreSQL deck storage', () => {
     await postgres.close()
   })
 
+  const deckRows = async () =>
+    (await postgres.query('SELECT * FROM decks ORDER BY id')).rows
+  const auditEvents = async () =>
+    (
+      await postgres.query(
+        `SELECT actor_id, actor_name, deck_id, action, before_value, after_value
+         FROM audit_events ORDER BY id`,
+      )
+    ).rows
+
+  it('records who added and who removed a deck', async () => {
+    const store = createDeckStore(database)
+    const { canRemove: _canRemove, ...deck } = await store.createDeck(
+      mentor,
+      input('one'),
+    )
+    const added = {
+      actor_id: 'mentor-a',
+      actor_name: 'Mentor A',
+      deck_id: 'one',
+      action: 'deck.added',
+      before_value: null,
+      after_value: deck,
+    }
+    expect(await auditEvents()).toEqual([added])
+
+    await store.removeDeck(owner, 'one')
+
+    expect(await auditEvents()).toEqual([
+      added,
+      {
+        actor_id: 'owner',
+        actor_name: 'Program Owner',
+        deck_id: 'one',
+        action: 'deck.removed',
+        before_value: deck,
+        after_value: null,
+      },
+    ])
+  })
+
+  it('records nothing when a deck is not added or removed', async () => {
+    const store = createDeckStore(database)
+    await store.createDeck(mentor, input('one'))
+    await store.createDeck(mentor, input('two'))
+    await store.removeDeck(uploader, 'two')
+    const before = await auditEvents()
+    expect(before).toHaveLength(3)
+
+    await expect(
+      store.createDeck(mentor, {
+        ...input('three'),
+        objectKey: input('one').objectKey,
+      }),
+    ).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'decks_object_key_key',
+    })
+    await expect(store.removeDeck(other, 'one')).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
+    for (const id of ['two', 'missing']) {
+      await expect(store.removeDeck(owner, id)).rejects.toBeInstanceOf(
+        DeckNotFoundError,
+      )
+    }
+
+    expect(await auditEvents()).toEqual(before)
+  })
+
+  it('neither adds nor removes a deck when the audit insert fails', async () => {
+    const store = createDeckStore(database)
+    await store.createDeck(mentor, input('one'))
+    const before = await deckRows()
+    await postgres.exec(
+      `ALTER TABLE audit_events
+         ADD CONSTRAINT refuse_deck_events CHECK (action NOT LIKE 'deck.%') NOT VALID`,
+    )
+
+    const refused = { code: '23514', constraint: 'refuse_deck_events' }
+    await expect(store.createDeck(mentor, input('two'))).rejects.toMatchObject(
+      refused,
+    )
+    await expect(store.removeDeck(uploader, 'one')).rejects.toMatchObject(
+      refused,
+    )
+
+    expect(await deckRows()).toEqual(before)
+  })
+
   it('lists a lesson’s decks newest first and keeps other lessons apart', async () => {
     const store = createDeckStore(database)
     await store.createDeck(mentor, input('first'))
@@ -102,9 +192,7 @@ describe('PostgreSQL deck storage', () => {
     const store = createDeckStore(database)
     await store.createDeck(mentor, input('one'))
     await store.createDeck(mentor, input('two'))
-    const rows = async () =>
-      (await postgres.query('SELECT * FROM decks ORDER BY id')).rows
-    const before = await rows()
+    const before = await deckRows()
 
     // Matching the typed or recorded name does not prove ownership.
     for (const name of ['Mentor B', 'Sam P.', mentor.name]) {
@@ -112,11 +200,11 @@ describe('PostgreSQL deck storage', () => {
         store.removeDeck({ ...other, actor: { id: 'mentor-b', name } }, 'one'),
       ).rejects.toBeInstanceOf(ForbiddenError)
     }
-    expect(await rows()).toEqual(before)
+    expect(await deckRows()).toEqual(before)
 
     await store.removeDeck(uploader, 'one')
     await store.removeDeck(owner, 'two')
-    expect(await rows()).toMatchObject([
+    expect(await deckRows()).toMatchObject([
       { id: 'one', removed_by_id: 'mentor-a', removed_by_name: 'Mentor A' },
       { id: 'two', removed_by_id: 'owner', removed_by_name: 'Program Owner' },
     ])
