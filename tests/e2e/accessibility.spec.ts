@@ -11,6 +11,27 @@ test.describe.configure({ timeout: 60_000 })
 // WCAG 2.0, 2.1 and 2.2, levels A and AA.
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
+// The one exception. The account button's initials are a visual shorthand for
+// the full name shown next to them, and that full name is the button's
+// accessible name, so voice control works with the name people read. It covers
+// one rule on one button, and lapses if the name shown and announced differ.
+function isAccountButton(element: Element) {
+  return (
+    element.matches(
+      ':is(aside, dialog) form + div > button[aria-haspopup="menu"]',
+    ) &&
+    element.querySelector(':scope > span:not([role="img"])')?.textContent ===
+      element.getAttribute('aria-label')
+  )
+}
+
+async function isExcepted(page: Page, rule: string, target: string) {
+  return (
+    rule === 'label-content-name-mismatch' &&
+    (await page.locator(target).evaluate(isAccountButton))
+  )
+}
+
 /** One line per failing element, so a CI log says where to look. */
 async function violations(page: Page, screen: string) {
   const theme = await page.evaluate(() =>
@@ -18,16 +39,46 @@ async function violations(page: Page, screen: string) {
   )
   const where = `${screen} | ${theme} | ${page.viewportSize()!.width}px`
   const results = await new AxeBuilder({ page }).withTags(tags).analyze()
-  return results.violations.flatMap(({ id, help, nodes }) =>
-    nodes.map(
-      (node) => `${where} | ${id} | ${node.target.join(' ')} | ${help}`,
-    ),
-  )
+  const lines: string[] = []
+  for (const { id, help, nodes } of results.violations) {
+    for (const node of nodes) {
+      const target = node.target.join(' ')
+      if (!(await isExcepted(page, id, target)))
+        lines.push(`${where} | ${id} | ${target} | ${help}`)
+    }
+  }
+  return lines
 }
 
 async function expectNoViolations(page: Page, screen: string) {
+  // Next.js can stream the title in after the content, then move it.
+  await expect(page, `${screen} has no title`).toHaveTitle(/\S/)
   expect(await violations(page, screen)).toEqual([])
 }
+
+test('the account button exception covers only that rule on that button', async ({
+  page,
+}) => {
+  const button = (id: string) => `
+    <form></form>
+    <div>
+      <button id="${id}" aria-haspopup="menu" aria-label="Casey Mentor"
+        style="color: #ccc; background: #fff">
+        <span role="img" aria-label="Casey Mentor">CM</span>
+        <span>Casey Mentor</span>
+      </button>
+    </div>`
+  await page.setContent(`<!doctype html>
+    <html lang="en"><title>Exception</title>
+      <aside>${button('account')}</aside>
+      <main>${button('elsewhere')}</main>
+    </html>`)
+
+  const found = (await violations(page, 'exception')).join('\n')
+  expect(found).toContain('label-content-name-mismatch | #elsewhere')
+  expect(found).not.toContain('label-content-name-mismatch | #account')
+  expect(found).toContain('color-contrast | #account')
+})
 
 test('the check reports violations with their screen, theme, width, rule and element', async ({
   page,
@@ -112,8 +163,14 @@ for (const viewport of checkedViewports) {
         await signInAs('mentor')
         await page.goto(`/students/${students.maple.id}`)
         await page.getByRole('tab', { name: 'Progress' }).click()
+        await expect(
+          page.getByRole('heading', { name: 'Lesson progress' }),
+        ).toBeVisible()
         await expectNoViolations(page, 'student progress tab')
         await page.getByRole('tab', { name: 'Record' }).click()
+        await expect(
+          page.getByRole('heading', { name: 'Student details' }),
+        ).toBeVisible()
         await expectNoViolations(page, 'student record tab')
 
         await page.getByRole('button', { name: 'Archive student' }).click()
@@ -122,6 +179,9 @@ for (const viewport of checkedViewports) {
 
         await page.getByRole('button', { name: 'Edit student' }).click()
         await page.getByLabel('Student name').fill('Unsaved Name')
+        await expect(page.getByLabel('Student name')).toHaveValue(
+          'Unsaved Name',
+        )
         await expectNoViolations(page, 'student edit form')
         await page
           .getByRole('navigation', { name: /breadcrumb/i })

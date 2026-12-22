@@ -133,9 +133,14 @@ export async function openScreen(
     ).toBeVisible()
   } else if (slug === 'activate-week') {
     await page.getByRole('button', { name: 'Class settings' }).click()
-    await page
-      .getByRole('dialog', { name: /Class settings/ })
+    const dialog = page.getByRole('dialog', { name: /Class settings/ })
+    await dialog
       .getByLabel('Active week for Maple Grove')
       .selectOption('week-2')
+    await expect(
+      dialog.getByRole('button', {
+        name: 'Change active week for Maple Grove',
+      }),
+    ).toBeVisible()
   }
 }

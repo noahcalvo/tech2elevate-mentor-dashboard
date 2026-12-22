@@ -102,7 +102,7 @@ export const SideNavigation = () => {
           placement="top"
           triggerContent={
             <>
-              <Avatar name={viewer.name} decorative />
+              <Avatar name={viewer.name} />
               <span>{viewer.name}</span>
             </>
           }

@@ -9,7 +9,3 @@
   font: 700 11px var(--font-sans);
   flex: none;
 }
-
-.avatar[data-initials]::before {
-  content: attr(data-initials);
-}
