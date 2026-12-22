@@ -7,3 +7,9 @@
 - Before asking the user for information needed to proceed, try to retrieve non-secret information yourself using available, authorized read-only tools. If the user must retrieve or configure something, include the most direct known link and navigation steps; say when a direct link is unverified. Never request secret values or connection strings in chat.
 - Run checks relevant to the change; report what passed and what could not be verified.
 - Preserve existing work and avoid destructive changes.
+
+## Shipping changes
+
+- Never push to `main`. Open a PR and merge with `gh pr merge --merge` once CI passes.
+- Merging deploys to production, so ask first.
+- `git` and `gh` already use the right account here. Don't run `gh auth switch`; if access fails, stop and report it.
