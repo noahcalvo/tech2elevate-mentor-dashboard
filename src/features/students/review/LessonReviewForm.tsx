@@ -8,7 +8,7 @@ import { InlineError } from '@/components/states'
 import { Panel } from '@/components/ui/Panel'
 import { deliverableSummary } from '@/features/curriculum/progress'
 import {
-  understandingOption,
+  notYetAssessedLabel,
   understandingOptions,
 } from '@/features/curriculum/understanding'
 import { ChoiceGroup } from '@/features/students/ChoiceGroup'
@@ -139,7 +139,9 @@ export function LessonReviewForm({
     }
   }
   const summary = deliverableSummary(lesson, values.deliverables)
-  const selected = understandingOption(values.understanding)
+  const selected = understandingOptions.find(
+    (option) => option.value === values.understanding,
+  )
   return (
     <div>
       <p className={styles.intro}>
@@ -192,10 +194,15 @@ export function LessonReviewForm({
               options={understandingOptions}
               value={values.understanding}
               onChange={(understanding) => change({ ...values, understanding })}
+              onClear={() =>
+                change({ ...values, understanding: 'not_yet_assessed' })
+              }
               hint="Record what the student explained or demonstrated, separately from completed work."
             />
             <p className={styles.meaning} aria-live="polite">
-              {selected.label}: {selected.meaning}
+              {selected
+                ? `${selected.label}: ${selected.meaning}`
+                : notYetAssessedLabel}
             </p>
           </Panel>
         </div>

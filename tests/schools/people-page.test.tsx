@@ -186,3 +186,73 @@ it('shows the saved role in its new group after changing it', async () => {
   ).toBeVisible()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
+
+async function expectNoPermission() {
+  expect(
+    await screen.findByRole('heading', {
+      level: 1,
+      name: "You don't have permission to view this page",
+    }),
+  ).toBeVisible()
+  expect(screen.queryByText(/Maple Grove/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+}
+
+it.each([
+  ['people', endpoint, 403],
+  ['people', endpoint, 404],
+  ['invites', invitesEndpoint, 403],
+  ['invites', invitesEndpoint, 404],
+])(
+  'explains missing permission when the %s list is refused (%s, HTTP %i)',
+  async (_list, refused, status) => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (url) =>
+        url === refused ? json(null, status) : json([]),
+      )
+    renderAsAdmin()
+    await expectNoPermission()
+  },
+)
+
+it.each([
+  ['Change role', 'Save role', 403],
+  ['Remove', 'Remove', 404],
+  ['Invite someone', 'Create invite link', 403],
+  ['Cancel invite', 'Cancel invite', 404],
+])(
+  'explains missing permission when access is lost before "%s"',
+  async (open, submit, status) => {
+    let allowed = true
+    jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method) allowed = false
+      if (!allowed) return json({ error: 'Not allowed' }, status)
+      return json(url === endpoint ? [admin] : [invite])
+    })
+    renderAsAdmin()
+    await screen.findByRole('button', { name: 'Invite someone' })
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    const dialog = screen.getByRole('dialog')
+    if (open === 'Change role') {
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Role' }), {
+        target: { value: 'mentor' },
+      })
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: submit }))
+    await expectNoPermission()
+  },
+)
+
+it('explains missing permission after an admin gives up their own role', async () => {
+  const self = { ...admin, githubLogin: testClientViewer().login }
+  renderPeople(json({ ...self, role: 'mentor' }), 'PATCH')
+  const row = await screen.findByRole('row', { name: /Maple Admin/ })
+  fireEvent.click(within(row).getByRole('button', { name: 'Change role' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Role' }), {
+    target: { value: 'mentor' },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save role' }))
+  await expectNoPermission()
+})

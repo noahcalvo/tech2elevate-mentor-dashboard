@@ -217,8 +217,24 @@ it('links to reviewing a student and presenter materials for this lesson', () =>
   expectNoTeachingControls()
 })
 
+it.each([
+  [
+    'week-7',
+    'When you click Remove, how does your code know which item to change, and when does the item disappear completely?',
+  ],
+  [
+    'week-8',
+    'Pick one change you made to your cart. What did you change in the code, and why does it work?',
+  ],
+])('shows the approved mentor question for %s', (lessonId, question) => {
+  render(<LessonDetail lesson={lessons.find(({ id }) => id === lessonId)!} />)
+  expect(screen.getByText(question)).toBeInTheDocument()
+})
+
 it('does not invent a mentor prompt for lessons without one', () => {
-  render(<LessonDetail lesson={lessons[6]} />)
+  render(
+    <LessonDetail lesson={{ ...lessons[6], understandingPrompt: undefined }} />,
+  )
   expect(
     screen.getByText(
       'No suggested question has been written for this lesson yet.',

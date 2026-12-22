@@ -78,6 +78,14 @@ it('shows current-week work and understanding with one Review action', async () 
   expectNoTeachingControls()
 })
 
+it('shows Not yet assessed when a student has no review', async () => {
+  fetchRoster.mockResolvedValue(ok(roster))
+  renderList()
+  const row = await screen.findByRole('row', { name: /Maya Thompson/ })
+  expect(within(row).getByText('Not yet assessed')).toBeInTheDocument()
+  expect(screen.queryByText('Not reviewed')).not.toBeInTheDocument()
+})
+
 it('keeps filters in the URL and applies work status', async () => {
   search = 'school=school-maple&status=not_checked&mentor=Jordan+Rivera'
   fetchRoster.mockResolvedValue(ok(roster))

@@ -44,11 +44,11 @@ async function validateStoredDeck(
 
 export async function GET(_request: Request, context: LessonContext) {
   return respond(async () => {
-    await requireViewer()
+    const viewer = await requireViewer()
     const lessonId = await requireDeckLesson(context)
     return Response.json({
       configured: getDeckFiles() !== null,
-      decks: await getDeckStore().listDecks(lessonId),
+      decks: await getDeckStore().listDecks(lessonId, viewer),
     })
   })
 }

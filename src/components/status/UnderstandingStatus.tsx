@@ -1,5 +1,5 @@
 import { StatusLabel } from '@/components/StatusLabel'
-import { understandingOption } from '@/features/curriculum/understanding'
+import { understandingLabel } from '@/features/curriculum/understanding'
 import type { UnderstandingState } from '@/features/curriculum/understanding'
 
 export function UnderstandingStatus({
@@ -7,7 +7,5 @@ export function UnderstandingStatus({
 }: {
   value: UnderstandingState | null
 }) {
-  if (value === null) return <StatusLabel>Not reviewed</StatusLabel>
-  const option = understandingOption(value)
-  return <StatusLabel tone="neutral">{option.label}</StatusLabel>
+  return <StatusLabel tone="neutral">{understandingLabel(value)}</StatusLabel>
 }

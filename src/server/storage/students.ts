@@ -57,19 +57,29 @@ function sameReview(
   )
 }
 
-async function lockStudent(
+async function lockAnyStudent(
   transaction: Queryable,
   scope: SchoolScope,
   id: string,
 ) {
   const result = await transaction.query<Student>(
-    `SELECT ${studentColumns} FROM students WHERE id = $1 AND NOT archived FOR UPDATE`,
+    `SELECT ${studentColumns} FROM students WHERE id = $1 FOR UPDATE`,
     [id],
   )
   const student = result.rows[0]
   if (!student || !scope.has(student.schoolId)) {
     throw new StudentNotFoundError('Student not found')
   }
+  return student
+}
+
+async function lockStudent(
+  transaction: Queryable,
+  scope: SchoolScope,
+  id: string,
+) {
+  const student = await lockAnyStudent(transaction, scope, id)
+  if (student.archived) throw new StudentNotFoundError('Student not found')
   return student
 }
 
@@ -167,6 +177,29 @@ export function createStudentStore(database: Database) {
       })
     },
 
+    async restoreStudent(actor: Actor, scope: SchoolScope, id: string) {
+      return database.transaction(async (transaction) => {
+        const before = await lockAnyStudent(transaction, scope, id)
+        if (!before.archived) {
+          throw new StudentConflictError('Student is already active')
+        }
+        const after = { ...before, archived: false }
+        await transaction.query(
+          'UPDATE students SET archived = false WHERE id = $1',
+          [id],
+        )
+        await recordAudit(
+          transaction,
+          actor,
+          { studentId: id },
+          'student.restored',
+          before,
+          after,
+        )
+        return after
+      })
+    },
+
     async saveLessonReview(
       actor: Actor,
       scope: SchoolScope,
@@ -252,6 +285,18 @@ export function createStudentStore(database: Database) {
         `SELECT ${studentColumns} FROM students
          WHERE NOT archived AND school_id = ANY($1::text[]) ORDER BY created_at, id`,
         [[...scope]],
+      )
+      return result.rows
+    },
+
+    async listArchivedStudents(scope: SchoolScope, schoolId?: string) {
+      if (schoolId !== undefined && !scope.has(schoolId)) {
+        throw new SchoolNotFoundError('School not found')
+      }
+      const result = await database.query<Student>(
+        `SELECT ${studentColumns} FROM students
+         WHERE archived AND school_id = ANY($1::text[]) ORDER BY name, id`,
+        [schoolId === undefined ? [...scope] : [schoolId]],
       )
       return result.rows
     },

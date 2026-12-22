@@ -18,6 +18,8 @@ the program and schools approve its use, retention and consent.
   show one lesson at a time with Review, Progress and Record tabs, including
   save, discard, conflict recovery, next student, change history, editing,
   moving and archiving. Unsaved changes are guarded during in-app navigation.
+  **Archived students** lists a school's archived students, and any member of
+  that school can restore one with their reviews and history intact.
 - **Curriculum** (`/curriculum`): the learning map, current-week marker,
   mentor guide and lesson guides.
 - **Teach** (`/present`): browse lessons, manage the shared PDF decks for each
@@ -39,7 +41,7 @@ have friendly messages; error stacks appear only in development.
 - **Roles are per school.** A person can be an admin at one school and a mentor
   at another.
   - **Mentors** see and edit their schools' students, record reviews, and
-    upload, remove and present decks.
+    upload and present decks. They can remove only decks they uploaded.
   - **Admins** also invite people to their school, change roles, remove people
     and change the school's active week. A school that has an admin can never
     lose its last one.
@@ -296,5 +298,6 @@ editable are in [`docs/public-internal-boundary.md`](docs/public-internal-bounda
 
 - Retention, consent and privacy rules for student records are needed before
   real data is used.
-- Decks are shared per lesson, and any member of any school can add or remove
-  them.
+- Decks are shared per lesson across all schools, and any member of any school
+  can add and present them. Only a deck's uploader or a program owner can
+  remove it.
