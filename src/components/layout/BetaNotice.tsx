@@ -5,7 +5,7 @@ import styles from './BetaNotice.module.css'
 import { useId, useRef, useState } from 'react'
 
 export const BETA_WARNING =
-  'Anyone who can sign in and reach the app may view and edit every student; mentor-specific access controls have not been added. Use synthetic data only and do not enter real student information.'
+  'Do not enter real student information until the program and schools approve it. Admins and mentors can view and edit every student at their own schools.'
 
 export function BetaNotice() {
   const [open, setOpen] = useState(false)
@@ -29,7 +29,7 @@ export function BetaNotice() {
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
       >
-        Synthetic data only — access controls not ready
+        Synthetic data only
       </Button>
       <div id={panelId} className={styles.panel} hidden={!open}>
         {BETA_WARNING}

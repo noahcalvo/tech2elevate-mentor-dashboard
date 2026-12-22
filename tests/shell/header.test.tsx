@@ -42,20 +42,20 @@ function renderHeader() {
 it('shows the synthetic-data notice and reveals the full warning', () => {
   renderHeader()
   const button = screen.getByRole('button', {
-    name: 'Synthetic data only — access controls not ready',
+    name: 'Synthetic data only',
   })
   expect(button).toHaveAttribute('aria-expanded', 'false')
   fireEvent.click(button)
   expect(
     screen.getByText(
-      'Anyone who can sign in and reach the app may view and edit every student; mentor-specific access controls have not been added. Use synthetic data only and do not enter real student information.',
+      'Do not enter real student information until the program and schools approve it. Admins and mentors can view and edit every student at their own schools.',
     ),
   ).toBeVisible()
   expect(button).toHaveAttribute('aria-expanded', 'true')
   fireEvent.keyDown(button, { key: 'Escape' })
   expect(
     screen.queryByText(
-      'Anyone who can sign in and reach the app may view and edit every student; mentor-specific access controls have not been added. Use synthetic data only and do not enter real student information.',
+      'Do not enter real student information until the program and schools approve it. Admins and mentors can view and edit every student at their own schools.',
     ),
   ).not.toBeVisible()
   expect(button).toHaveFocus()
