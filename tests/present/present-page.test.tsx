@@ -34,6 +34,7 @@ const deck = {
   name: 'Product cards.pdf',
   sizeBytes: 57000,
   uploadedAt: '2026-12-11T12:00:00Z',
+  canRemove: true,
 }
 const json = (value: unknown, status = 200) =>
   ({ ok: status < 400, status, json: async () => value }) as Response
@@ -255,6 +256,75 @@ it('confirms removal naming the deck and its shared scope', async () => {
   )
   expect(await screen.findByText('No decks for Week 4 yet.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Add PDF deck' })).toHaveFocus()
+})
+
+async function confirmRemoval(status: number) {
+  const respond = jest.mocked(global.fetch).getMockImplementation()!
+  jest
+    .mocked(global.fetch)
+    .mockImplementation(async (url, init) =>
+      init?.method === 'DELETE' ? json({}, status) : respond(url, init),
+    )
+  renderPresentPage()
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'More actions for Product cards.pdf',
+    }),
+  )
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove deck' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove deck' }))
+  return dialog
+}
+
+it('offers removal only for decks the server says the viewer can remove', async () => {
+  // The instructor name matches the viewer, which must not imply ownership.
+  const locked = { ...deck, id: 'deck-2', name: 'Locked.pdf', canRemove: false }
+  pool = json({ configured: true, decks: [locked, deck] })
+  renderPresentPage()
+  expect(await screen.findByRole('radio', { name: /Locked.pdf/ })).toBeChecked()
+  expect(
+    screen.queryByRole('button', { name: 'More actions for Locked.pdf' }),
+  ).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'More actions for Product cards.pdf' }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: 'Present (opens in new tab)' }),
+  ).toHaveAttribute('href', '/present/deck-2')
+  expect(screen.getByRole('button', { name: 'Add PDF deck' })).toBeVisible()
+})
+
+it('explains a refused removal, keeps the deck and stops offering removal', async () => {
+  const dialog = await confirmRemoval(403)
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'Only the person who uploaded this deck or a program owner can remove it.',
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('radio', { name: /Product cards.pdf/ })).toBeChecked()
+  expect(
+    screen.queryByRole('button', {
+      name: 'More actions for Product cards.pdf',
+    }),
+  ).toBeNull()
+  expect(screen.getByRole('button', { name: 'Add PDF deck' })).toHaveFocus()
+})
+
+it('drops a deck that someone else already removed', async () => {
+  await confirmRemoval(404)
+  expect(await screen.findByText('No decks for Week 4 yet.')).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps offering removal after a temporary failure', async () => {
+  const dialog = await confirmRemoval(500)
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'The deck could not be removed. Try again.',
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(
+    screen.getByRole('button', { name: 'More actions for Product cards.pdf' }),
+  ).toHaveFocus()
 })
 
 it('returns focus to the deck actions trigger when removal is cancelled', async () => {

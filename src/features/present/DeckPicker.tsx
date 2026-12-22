@@ -16,7 +16,9 @@ import styles from './DeckPicker.module.css'
 import type { ReactNode } from 'react'
 import type { Deck } from '@/server/storage/decks'
 
-type Pool = { configured: boolean; decks: Deck[] }
+// Without the server's flag, removal stays hidden.
+type PoolDeck = Deck & { canRemove?: boolean }
+type Pool = { configured: boolean; decks: PoolDeck[] }
 type Props = {
   lessonId: string
   selectedId: string | null
@@ -43,7 +45,7 @@ export function DeckPicker({
   const focusAfterRemovalRef = useRef<HTMLButtonElement>(null)
   const [removing, setRemoving] = useState<Deck | null>(null)
   const [busy, setBusy] = useState(false)
-  const [removeError, setRemoveError] = useState(false)
+  const [removeError, setRemoveError] = useState<string>()
 
   useEffect(() => {
     let active = true
@@ -69,13 +71,32 @@ export function DeckPicker({
   async function remove() {
     if (!removing) return
     setBusy(true)
-    setRemoveError(false)
+    setRemoveError(undefined)
     try {
       const response = await fetch(`/api/decks/${removing.id}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
       })
-      if (!response.ok) throw new Error('Unable to remove')
+      if (response.status === 403) {
+        // The menu trigger disappears once the deck can't be removed.
+        focusAfterRemovalRef.current = addDeckRef.current
+        setPool(
+          (current) =>
+            current && {
+              ...current,
+              decks: current.decks.map((deck) =>
+                deck.id === removing.id ? { ...deck, canRemove: false } : deck,
+              ),
+            },
+        )
+        setRemoveError(
+          'Only the person who uploaded this deck or a program owner can remove it.',
+        )
+        return
+      }
+      // 404 means someone else already removed it.
+      if (!response.ok && response.status !== 404)
+        throw new Error('Unable to remove')
       // The menu trigger disappears along with the removed deck.
       focusAfterRemovalRef.current = addDeckRef.current
       setPool(
@@ -88,7 +109,7 @@ export function DeckPicker({
       if (selectedId === removing.id) onSelect(null)
       setRemoving(null)
     } catch {
-      setRemoveError(true)
+      setRemoveError('The deck could not be removed. Try again.')
     } finally {
       setBusy(false)
     }
@@ -165,22 +186,24 @@ export function DeckPicker({
                         </small>
                       </span>
                     </label>
-                    <Menu
-                      label={`More actions for ${deck.name}`}
-                      triggerContent={<Ellipsis size={18} aria-hidden />}
-                      items={[
-                        {
-                          label: 'Remove deck',
-                          onSelect: () => {
-                            // Menu restores focus to its trigger before selecting an action.
-                            focusAfterRemovalRef.current =
-                              document.activeElement as HTMLButtonElement
-                            setRemoveError(false)
-                            setRemoving(deck)
+                    {deck.canRemove && (
+                      <Menu
+                        label={`More actions for ${deck.name}`}
+                        triggerContent={<Ellipsis size={18} aria-hidden />}
+                        items={[
+                          {
+                            label: 'Remove deck',
+                            onSelect: () => {
+                              // Menu restores focus to its trigger before selecting an action.
+                              focusAfterRemovalRef.current =
+                                document.activeElement as HTMLButtonElement
+                              setRemoveError(undefined)
+                              setRemoving(deck)
+                            },
                           },
-                        },
-                      ]}
-                    />
+                        ]}
+                      />
+                    )}
                   </div>
                 ))}
               </fieldset>
@@ -219,9 +242,7 @@ export function DeckPicker({
         confirmLabel="Remove deck"
         tone="destructive"
         isBusy={busy}
-        error={
-          removeError ? 'The deck could not be removed. Try again.' : undefined
-        }
+        error={removeError}
         onConfirm={() => {
           void remove()
         }}
