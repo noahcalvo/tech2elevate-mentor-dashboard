@@ -39,7 +39,7 @@ have friendly messages; error stacks appear only in development.
 - **Roles are per school.** A person can be an admin at one school and a mentor
   at another.
   - **Mentors** see and edit their schools' students, record reviews, and
-    upload, remove and present decks.
+    upload and present decks. They can remove only decks they uploaded.
   - **Admins** also invite people to their school, change roles, remove people
     and change the school's active week. A school that has an admin can never
     lose its last one.
@@ -296,5 +296,6 @@ editable are in [`docs/public-internal-boundary.md`](docs/public-internal-bounda
 
 - Retention, consent and privacy rules for student records are needed before
   real data is used.
-- Decks are shared per lesson, and any member of any school can add or remove
-  them.
+- Decks are shared per lesson across all schools, and any member of any school
+  can add and present them. Only a deck's uploader or a program owner can
+  remove it.
