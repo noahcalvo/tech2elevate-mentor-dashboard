@@ -1,5 +1,8 @@
 import { lessons, weekNumber } from '@/features/curriculum/lessons'
-import { understandingOptions } from '@/features/curriculum/understanding'
+import {
+  notYetAssessedLabel,
+  understandingOptions,
+} from '@/features/curriculum/understanding'
 import type { Audit } from './types'
 import type { School } from '@/server/storage/schools'
 
@@ -31,6 +34,7 @@ export function describeAuditEvent(event: Audit, schools: readonly School[]) {
             'student.created': 'Student created',
             'student.updated': 'Student updated',
             'student.archived': 'Student archived',
+            'student.restored': 'Student restored',
           } as Record<string, string>
         )[event.action] ?? 'Student change')
   const details: string[] = []
@@ -53,7 +57,9 @@ export function describeAuditEvent(event: Audit, schools: readonly School[]) {
   const archived = (value: unknown) =>
     typeof value === 'boolean' ? (value ? 'Yes' : 'No') : undefined
   const understanding = (value: unknown) =>
-    understandingOptions.find((option) => option.value === value)?.label
+    value === 'not_yet_assessed'
+      ? notYetAssessedLabel
+      : understandingOptions.find((option) => option.value === value)?.label
   add('Student', text(before.name), text(after.name))
   add('Mentor', text(before.mentorName), text(after.mentorName))
   add('School', school(before.schoolId), school(after.schoolId))

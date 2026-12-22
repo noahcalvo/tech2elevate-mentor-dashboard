@@ -58,10 +58,37 @@ it('formats each audit action using readable field and option labels', () => {
     summary: 'Student archived',
     details: ['Archived: No → Yes'],
   })
+  expect(
+    describeAuditEvent(
+      {
+        ...base,
+        action: 'student.restored',
+        before: { archived: true },
+        after: { archived: false },
+      },
+      schools,
+    ),
+  ).toMatchObject({
+    summary: 'Student restored',
+    details: ['Archived: Yes → No'],
+  })
   expect(describeAuditEvent(reviewed, schools)).toMatchObject({
     summary: 'Reviewed Week 4: Generate Product Cards with JavaScript',
     details: ['Understanding: Needs support', 'Deliverable: Not yet checked'],
   })
+})
+
+it('labels a cleared understanding in history', () => {
+  expect(
+    describeAuditEvent(
+      {
+        ...reviewed,
+        before: { lessonId: 'week-4', understanding: 'confident' },
+        after: { lessonId: 'week-4', understanding: 'not_yet_assessed' },
+      },
+      schools,
+    ).details,
+  ).toEqual(['Understanding: Confident → Not yet assessed'])
 })
 
 it('shows a historical school ID when it has no loaded name', () => {

@@ -217,6 +217,8 @@ export const lessons: Lesson[] = [
       'How to conditionally update quantity or remove items based on logic',
     ],
     sourceUrl: 'https://tech2elevate.com/curriculum/week_7/lesson',
+    understandingPrompt:
+      'When you click Remove, how does your code know which item to change, and when does the item disappear completely?',
     deliverables: [
       {
         id: 'week-7-remove',
@@ -250,6 +252,8 @@ export const lessons: Lesson[] = [
       'Clean code practices: naming, indentation, clarity',
     ],
     sourceUrl: 'https://tech2elevate.com/curriculum/week_8/lesson',
+    understandingPrompt:
+      'Pick one change you made to your cart. What did you change in the code, and why does it work?',
     deliverables: [
       {
         id: 'week-8-working-cart',

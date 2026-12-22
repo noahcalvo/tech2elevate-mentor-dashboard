@@ -166,7 +166,7 @@ for (const viewport of viewports) {
               colorScheme,
             )
             await expectReadableSurface(
-              page.getByText('Not reviewed', { exact: true }).first(),
+              page.getByText('Not yet assessed', { exact: true }).first(),
               colorScheme,
             )
           } else if (route.slug === 'students-progress') {
@@ -214,7 +214,9 @@ for (const viewport of viewports) {
               colorScheme,
             )
             await expectReadableSurface(
-              page.getByText('Not yet assessed', { exact: true }),
+              page
+                .getByRole('group', { name: / review$/ })
+                .getByText('Not yet assessed', { exact: true }),
               colorScheme,
             )
             const saveBar = page.getByRole('region', { name: 'Review actions' })

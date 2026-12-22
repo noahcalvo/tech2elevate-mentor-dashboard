@@ -6,6 +6,10 @@ import { Header } from './Header'
 import { SideNavigation } from './SideNavigation'
 import { NavMenuProvider } from './NavMenu'
 import { BetaNotice } from './BetaNotice'
+import {
+  HeadingFocusContext,
+  useHeadingFocusOnNavigation,
+} from './useHeadingFocus'
 import styles from './AppFrame.module.css'
 
 export function isStageRoute(pathname: string): boolean {
@@ -14,26 +18,29 @@ export function isStageRoute(pathname: string): boolean {
 
 export function AppFrame({ children }: PropsWithChildren) {
   const pathname = usePathname()
-  if (isStageRoute(pathname))
-    return <div className={styles.stage}>{children}</div>
+  const isStage = isStageRoute(pathname)
+  const headingFocus = useHeadingFocusOnNavigation(pathname, !isStage)
+  if (isStage) return <div className={styles.stage}>{children}</div>
   return (
-    <NavMenuProvider>
-      <div className={styles.shell}>
-        <a href="#mainNavigation" className={styles.skip}>
-          Skip to navigation
-        </a>
-        <a href="#mainContent" className={styles.skip}>
-          Skip to main content
-        </a>
-        <SideNavigation />
-        <div className={styles.main}>
-          <Header />
-          <BetaNotice />
-          <main id="mainContent" tabIndex={-1} className={styles.content}>
-            {children}
-          </main>
+    <HeadingFocusContext.Provider value={headingFocus}>
+      <NavMenuProvider>
+        <div className={styles.shell}>
+          <a href="#mainNavigation" className={styles.skip}>
+            Skip to navigation
+          </a>
+          <a href="#mainContent" className={styles.skip}>
+            Skip to main content
+          </a>
+          <SideNavigation />
+          <div className={styles.main}>
+            <Header />
+            <BetaNotice />
+            <main id="mainContent" tabIndex={-1} className={styles.content}>
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
-    </NavMenuProvider>
+      </NavMenuProvider>
+    </HeadingFocusContext.Provider>
   )
 }

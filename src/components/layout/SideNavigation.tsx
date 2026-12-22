@@ -61,9 +61,14 @@ export const SideNavigation = () => {
       href={href}
       className={`${styles.link} ${isActiveRoute(href, pathname) ? styles.active : ''}`}
       aria-current={isActiveRoute(href, pathname) ? 'page' : undefined}
-      onClickCapture={(event) => {
-        leaveGuard(event)
-        if (isNarrow && !event.defaultPrevented) close()
+      onClickCapture={leaveGuard}
+      onClick={(event) => {
+        // Closing in the capture phase removes the link before Next.js handles
+        // the click, which causes a full page load. Clicks that open a new tab
+        // leave this page, and its dialog, as they are.
+        const opensElsewhere =
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+        if (isNarrow && !opensElsewhere) close()
       }}
     >
       <Icon size={18} aria-hidden />

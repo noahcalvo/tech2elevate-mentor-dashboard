@@ -24,6 +24,7 @@ import {
   withStudentFilters,
 } from './filters'
 import { rememberRosterUrl, STUDENTS_FLASH_KEY } from './returnTo'
+import { ArchivedStudentsDialog } from './ArchivedStudentsDialog'
 import { buildRoster } from './roster'
 import { RosterTable } from './RosterTable'
 import { StudentForm } from './StudentForm'
@@ -59,6 +60,8 @@ export function StudentList() {
   const [isAdding, setIsAdding] = useState(false)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const [isCreating, setIsCreating] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const archivedButtonRef = useRef<HTMLButtonElement>(null)
   const [flash, setFlash] = useState('')
   const [added, setAdded] = useState<{
     student: Student
@@ -148,6 +151,13 @@ export function StudentList() {
   function openDialog(opener: HTMLButtonElement) {
     addButtonRef.current = opener
     setIsAdding(true)
+  }
+
+  function reloadActiveStudents() {
+    // An earlier "was archived" message may no longer be true.
+    setFlash('')
+    setAttempt((value) => value + 1)
+    setProgressVersion((value) => value + 1)
   }
 
   async function createStudent(values: Omit<Student, 'id'>) {
@@ -386,6 +396,14 @@ export function StudentList() {
               allowAll
             />
             <Button
+              ref={archivedButtonRef}
+              variant="secondary"
+              disabled={!school || !schools?.length}
+              onClick={() => setShowArchived(true)}
+            >
+              Archived students
+            </Button>
+            <Button
               disabled={!data || !schools?.length}
               onClick={(event) => openDialog(event.currentTarget)}
             >
@@ -430,6 +448,16 @@ export function StudentList() {
           content: tab.value === filters.view ? activeTabContent : null,
         }))}
       />
+      {showArchived && school && schools && (
+        <ArchivedStudentsDialog
+          key={school}
+          school={school}
+          schools={schools}
+          returnFocusRef={archivedButtonRef}
+          onActiveStudentsChanged={reloadActiveStudents}
+          onClose={() => setShowArchived(false)}
+        />
+      )}
       {isAdding && schools && (
         <Dialog
           title="Add student"

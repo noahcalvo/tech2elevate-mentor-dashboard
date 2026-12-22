@@ -3,7 +3,7 @@ import { WorkStatus } from '@/components/status/WorkStatus'
 import { Avatar } from '@/components/ui/Avatar'
 import { Table } from '@/components/ui/Table'
 import { weekNumber } from '@/features/curriculum/lessons'
-import { understandingOption } from '@/features/curriculum/understanding'
+import { understandingLabel } from '@/features/curriculum/understanding'
 import type { Lesson } from '@/features/curriculum/lessons'
 import type { RosterRow } from './roster'
 import styles from './RosterTable.module.css'
@@ -104,11 +104,7 @@ export function RosterTable({
                 <span className={styles.mobileLabel} aria-hidden="true">
                   Understanding
                 </span>
-                <span>
-                  {row.understanding === null
-                    ? 'Not reviewed'
-                    : understandingOption(row.understanding).label}
-                </span>
+                <span>{understandingLabel(row.understanding)}</span>
               </td>
               <td role="cell">
                 <Link
