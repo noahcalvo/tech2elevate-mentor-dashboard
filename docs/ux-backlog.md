@@ -83,19 +83,19 @@ The stored values and existing understanding labels are unchanged.
 
 ## Phase 1 remainder — restyle and accessibility
 
-| ID  | Feature                                                                                                                                | Needs                                             | Priority |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| A1  | **Done:** move focus to the page `h1` after client-side navigation                                                                     |                                                   |          |
-| A2  | **Done:** keep roster search and filters when returning from a student record (§2)                                                     | URL-backed filters                                |          |
-| A3  | WCAG 2.2 AA verification: manual keyboard and screen-reader pass, 200% zoom, contrast against the real theme, including dark mode (§5) | Manual QA time                                    |          |
-| A4  | Automated accessibility checks in tests or CI (for example jest-axe or axe with Playwright)                                            | Add a dev dependency                              |          |
-| A5  | Check responsive behavior on real devices (§3); browser tests capture 390px and 320px screenshots only                                 | Browser and device QA                             |          |
-| A6  | **Done:** suggested understanding questions for weeks 7 and 8                                                                          |                                                   |          |
-| A7  | **Done:** the synthetic-data notice describes per-school access.                                                                       |                                                   |          |
-| A8  | **Done:** guard in-app navigation for unsaved **student detail** edits.                                                                | Stay / Discard dialog                             |          |
-| A9  | **Done:** empty roster copy follows V2: `No students yet` or `No students at <School> yet`.                                            | V2 §05 settles the wording                        |          |
-| A10 | Browser Back/Forward does not protect unsaved reviews (V2 decision 21).                                                                | Navigation protection decision and implementation |          |
-| A11 | V2 §12 human usability test                                                                                                            | Recruit participants and run the test             |          |
+| ID  | Feature                                                                                                                                                   | Needs                                             | Priority |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| A1  | **Done:** move focus to the page `h1` after client-side navigation                                                                                        |                                                   |          |
+| A2  | **Done:** keep roster search and filters when returning from a student record (§2)                                                                        | URL-backed filters                                |          |
+| A3  | WCAG 2.2 AA verification: manual keyboard and screen-reader pass, 200% zoom, contrast against the real theme, including dark mode (§5)                    | Manual QA time                                    |          |
+| A4  | **Done:** automated WCAG 2.2 A and AA checks with axe on every screen and the main dialogs. Sign-in, not-found and no-permission pages aren't covered yet |                                                   |          |
+| A5  | Check responsive behavior on real devices (§3); browser tests capture 390px and 320px screenshots only                                                    | Browser and device QA                             |          |
+| A6  | **Done:** suggested understanding questions for weeks 7 and 8                                                                                             |                                                   |          |
+| A7  | **Done:** the synthetic-data notice describes per-school access.                                                                                          |                                                   |          |
+| A8  | **Done:** guard in-app navigation for unsaved **student detail** edits.                                                                                   | Stay / Discard dialog                             |          |
+| A9  | **Done:** empty roster copy follows V2: `No students yet` or `No students at <School> yet`.                                                               | V2 §05 settles the wording                        |          |
+| A10 | Browser Back/Forward does not protect unsaved reviews (V2 decision 21).                                                                                   | Navigation protection decision and implementation |          |
+| A11 | V2 §12 human usability test                                                                                                                               | Recruit participants and run the test             |          |
 
 ## Phase 2 — mentor workflow (§7)
 

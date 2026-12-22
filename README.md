@@ -118,6 +118,9 @@ pnpm e2e          # browser tests against the build from `pnpm build`
 - `pnpm e2e` uses an in-memory database and a fake S3 server, so it needs no
   services. Run `pnpm exec playwright install chromium` once first.
   `pnpm e2e:screens` saves page screenshots to `test-results/screens/`.
+- `pnpm e2e` also runs [axe](https://github.com/dequelabs/axe-core) on each of
+  those screens and on the dialogs, and fails on any WCAG 2.2 A or AA violation
+  it can detect. This doesn't replace keyboard, screen reader or zoom checks.
 - `pnpm test:integration` and `pnpm test:migrations:integration` use
   `TEST_DATABASE_URL`. **Point it only at a dedicated, disposable test
   database**: the suites create uniquely named schemas and test roles and leave
