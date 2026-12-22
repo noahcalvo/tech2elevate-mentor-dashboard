@@ -57,7 +57,7 @@ For context, the app now has:
 - Invite pages, a no-access page, and friendly 404 and error pages; stacks
   appear only in development.
 
-The stored values and existing understanding labels are unchanged.
+The stored values are unchanged. The understanding labels are now the three in D2.
 
 ## Decisions to confirm
 
