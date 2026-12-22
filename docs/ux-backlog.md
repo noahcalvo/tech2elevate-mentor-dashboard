@@ -84,7 +84,7 @@ The stored values and existing understanding labels are unchanged.
 
 | ID  | Feature                                                                                                                                | Needs                                             | Priority |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| A1  | Move focus to the page `h1` after client-side navigation (the prototype does this; `PageHeader` already makes `h1` focusable)          | Small shared route-change hook                    |          |
+| A1  | **Done:** move focus to the page `h1` after client-side navigation                                                                     |                                                   |          |
 | A2  | **Done:** keep roster search and filters when returning from a student record (§2)                                                     | URL-backed filters                                |          |
 | A3  | WCAG 2.2 AA verification: manual keyboard and screen-reader pass, 200% zoom, contrast against the real theme, including dark mode (§5) | Manual QA time                                    |          |
 | A4  | Automated accessibility checks in tests or CI (for example jest-axe or axe with Playwright)                                            | Add a dev dependency                              |          |
