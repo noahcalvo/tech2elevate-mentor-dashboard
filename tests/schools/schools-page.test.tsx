@@ -26,7 +26,7 @@ it('lists each school with its admin and student counts', async () => {
 })
 
 it.each([403, 404])(
-  'shows not-found when the list is refused (HTTP %i)',
+  'explains missing permission when the list is refused (HTTP %i)',
   async (status) => {
     jest
       .spyOn(global, 'fetch')
@@ -34,7 +34,7 @@ it.each([403, 404])(
     render(<SchoolsPage />)
     expect(
       await screen.findByRole('heading', {
-        name: "We couldn't find that page",
+        name: "You don't have permission to view this page",
       }),
     ).toBeVisible()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
@@ -124,4 +124,26 @@ it('shows the duplicate-name error', async () => {
   expect(
     within(dialog).getByRole('textbox', { name: 'School name' }),
   ).toHaveValue(school.name)
+})
+
+it('explains missing permission when access is lost before creating a school', async () => {
+  let allowed = true
+  jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
+    if (init?.method === 'POST') allowed = false
+    return allowed ? json([]) : json({ error: 'Not allowed' }, 403)
+  })
+  render(<SchoolsPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Create school' }))
+  const dialog = screen.getByRole('dialog', { name: 'Create school' })
+  fireEvent.change(
+    within(dialog).getByRole('textbox', { name: 'School name' }),
+    { target: { value: school.name } },
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create school' }))
+  expect(
+    await screen.findByRole('heading', {
+      name: "You don't have permission to view this page",
+    }),
+  ).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
