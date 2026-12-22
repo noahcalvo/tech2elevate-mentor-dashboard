@@ -210,8 +210,10 @@ bucket needs a CORS rule for the app origin. In the S3 JSON format:
 ]
 ```
 
-Uploads that are never finalized leave orphaned objects. A lifecycle rule can
-remove them later.
+Uploads that are never finalized leave orphaned objects. Do not clean them up
+with an age-based lifecycle rule: they share the `decks/` prefix with decks in
+use, so the rule would delete those too. Remove only objects that no deck in
+the database refers to.
 
 ### 5. Vercel project
 
@@ -292,8 +294,6 @@ editable are in [`docs/public-internal-boundary.md`](docs/public-internal-bounda
 
 ## Known follow-ups
 
-- The real GitHub sign-in round trip, hosted database, bucket CORS, Vercel
-  deploy and production workflow run have not been verified yet.
 - Retention, consent and privacy rules for student records are needed before
   real data is used.
 - Decks are shared per lesson, and any member of any school can add or remove
