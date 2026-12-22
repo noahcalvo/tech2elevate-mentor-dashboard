@@ -1,4 +1,7 @@
+'use client'
+
 import type { ReactNode } from 'react'
+import { usePageHeadingRef } from './layout/useHeadingFocus'
 import styles from './PageHeader.module.css'
 
 type PageHeaderProps = {
@@ -13,13 +16,18 @@ export const PageHeader = ({
   description,
   context,
   action,
-}: PageHeaderProps) => (
-  <header className={styles.header}>
-    <div>
-      {context && <p className={styles.context}>{context}</p>}
-      <h1 tabIndex={-1}>{title}</h1>
-      {description && <p className={styles.description}>{description}</p>}
-    </div>
-    {action && <div>{action}</div>}
-  </header>
-)
+}: PageHeaderProps) => {
+  const headingRef = usePageHeadingRef()
+  return (
+    <header className={styles.header}>
+      <div>
+        {context && <p className={styles.context}>{context}</p>}
+        <h1 ref={headingRef} tabIndex={-1}>
+          {title}
+        </h1>
+        {description && <p className={styles.description}>{description}</p>}
+      </div>
+      {action && <div>{action}</div>}
+    </header>
+  )
+}
