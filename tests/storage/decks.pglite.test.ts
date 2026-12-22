@@ -43,6 +43,10 @@ describe('PostgreSQL deck storage', () => {
   it('lists a lesson’s decks newest first and keeps other lessons apart', async () => {
     const store = createDeckStore(database)
     await store.createDeck(mentor, input('first'))
+    // PGlite timestamps have millisecond precision, so the two can tie.
+    await postgres.query(
+      `UPDATE decks SET uploaded_at = uploaded_at - interval '1 minute' WHERE id = 'first'`,
+    )
     const second = await store.createDeck(mentor, input('second'))
     await store.createDeck(mentor, input('other', 'week-4'))
 
