@@ -64,6 +64,19 @@ it('formats each audit action using readable field and option labels', () => {
   })
 })
 
+it('labels a cleared understanding in history', () => {
+  expect(
+    describeAuditEvent(
+      {
+        ...reviewed,
+        before: { lessonId: 'week-4', understanding: 'confident' },
+        after: { lessonId: 'week-4', understanding: 'not_yet_assessed' },
+      },
+      schools,
+    ).details,
+  ).toEqual(['Understanding: Confident → Not yet assessed'])
+})
+
 it('shows a historical school ID when it has no loaded name', () => {
   expect(
     describeAuditEvent(

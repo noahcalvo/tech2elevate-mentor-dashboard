@@ -1,43 +1,34 @@
-import type { StatusTone } from '@/components/StatusLabel'
-
 export type UnderstandingState =
   'not_yet_assessed' | 'needs_support' | 'developing' | 'confident'
 
+/** Shown when nothing is recorded. It is an empty state, not a choice. */
+export const notYetAssessedLabel = 'Not yet assessed'
+
 export const understandingOptions: readonly {
-  value: UnderstandingState
+  value: Exclude<UnderstandingState, 'not_yet_assessed'>
   label: string
-  tone: StatusTone
   meaning: string
 }[] = [
   {
-    value: 'not_yet_assessed',
-    label: 'Not yet assessed',
-    tone: 'neutral',
-    meaning: 'Not observed yet.',
-  },
-  {
     value: 'needs_support',
     label: 'Needs support',
-    tone: 'attention',
     meaning: 'Cannot yet explain without guidance.',
   },
   {
     value: 'developing',
     label: 'Developing',
-    tone: 'info',
     meaning: 'Explains parts with prompts.',
   },
   {
     value: 'confident',
     label: 'Confident',
-    tone: 'positive',
     meaning: 'Can explain or apply independently.',
   },
 ]
 
-export function understandingOption(value: UnderstandingState) {
+export function understandingLabel(value: UnderstandingState | null) {
   return (
-    understandingOptions.find((option) => option.value === value) ??
-    understandingOptions[0]
+    understandingOptions.find((option) => option.value === value)?.label ??
+    notYetAssessedLabel
   )
 }
