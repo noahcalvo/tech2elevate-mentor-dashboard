@@ -23,8 +23,10 @@ owner's attention only on decisions. `AGENTS.md` wins if this page disagrees.
 | Package spec         | The approved design for one large package                 |
 | Pull request         | What changed, why, and how it was tested                  |
 
-The brief and specs live in `docs/superpowers/`, which Git ignores. They exist
-on one machine and aren't copied into worktrees, so give agents absolute paths.
+The brief and specs live in `docs/superpowers/specs/`, which Git ignores. They
+exist on one machine and aren't copied into worktrees, so give agents absolute
+paths. The orchestrator starts with the newest `*-orchestration-brief.md` there
+and tracks progress in `docs/superpowers/progress.md`.
 Record lasting decisions in the backlog.
 
 ## From milestone to production
