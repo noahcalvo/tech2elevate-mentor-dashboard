@@ -124,12 +124,18 @@ test('a mentor cannot create invites', async ({ page, signInAs }) => {
   await signInAs('mentor')
   await page.goto('/schools/maple-grove/people')
   await expect(
-    page.getByRole('heading', { name: "We couldn't find that page" }),
+    page.getByRole('heading', {
+      level: 1,
+      name: "You don't have permission to view this page",
+    }),
   ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Invite someone' }),
+  ).toHaveCount(0)
   const result = await page.request.post('/api/schools/maple-grove/invites', {
     data: { role: 'mentor' },
   })
-  expect([403, 404]).toContain(result.status())
+  expect(result.status()).toBe(403)
 })
 
 test('an existing member sees the Overview note without using up the invite', async ({
