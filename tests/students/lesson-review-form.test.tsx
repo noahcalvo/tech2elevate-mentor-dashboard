@@ -47,6 +47,13 @@ const choice = (group: string, option: string) =>
   within(screen.getByRole('group', { name: group })).getByRole('radio', {
     name: option,
   })
+const expectNotYetAssessed = () => {
+  for (const radio of within(
+    screen.getByRole('group', { name: 'Understanding' }),
+  ).getAllByRole('radio'))
+    expect(radio).not.toBeChecked()
+  expect(screen.getByText('Not yet assessed')).toBeInTheDocument()
+}
 const show = (
   props: Partial<React.ComponentProps<typeof LessonReviewForm>> = {},
 ) =>
@@ -67,7 +74,7 @@ it('records work and understanding independently', () => {
   expect(screen.getByText('1 of 3 present')).toBeInTheDocument()
   fireEvent.click(choice('Product image', 'Present'))
   expect(screen.getByText('2 of 3 present')).toBeInTheDocument()
-  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+  expectNotYetAssessed()
   fireEvent.click(choice('Understanding', 'Developing'))
   expect(choice('Product image', 'Present')).toBeChecked()
 })
@@ -80,17 +87,54 @@ it('explains the selected understanding level', () => {
   ).toHaveAttribute('aria-live', 'polite')
 })
 
-it('shows the four understanding options with identical styling classes', () => {
+it('offers exactly three understanding options with identical styling classes', () => {
   show()
-  const radios = [
-    'Not yet assessed',
+  const radios = within(
+    screen.getByRole('group', { name: 'Understanding' }),
+  ).getAllByRole<HTMLInputElement>('radio')
+  expect(radios.map((radio) => radio.labels?.[0].textContent)).toEqual([
     'Needs support',
     'Developing',
     'Confident',
-  ].map((option) => choice('Understanding', option) as HTMLInputElement)
+  ])
   const classes = radios.map((radio) => radio.labels?.[0].className)
   expect(classes[0]).toBeTruthy()
-  expect(classes).toEqual(Array(4).fill(classes[0]))
+  expect(classes).toEqual(Array(3).fill(classes[0]))
+})
+
+it('clears a mistaken understanding choice and saves it as not yet assessed', async () => {
+  const saved = { ...initial, understanding: 'confident' as const }
+  const fetcher = jest.spyOn(global, 'fetch').mockResolvedValue(response())
+  show({ initial: saved })
+  expect(choice('Understanding', 'Confident')).toBeChecked()
+  // A native button, so Enter and Space activate it as well as a click.
+  const clear = screen.getByRole('button', { name: 'Clear choice' })
+  clear.focus()
+  fireEvent.click(clear)
+  expectNotYetAssessed()
+  expect(clear).not.toBeInTheDocument()
+  expect(choice('Understanding', 'Needs support')).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  await screen.findByText('Review saved.')
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
+    ...initial,
+    understanding: 'not_yet_assessed',
+    expected: saved,
+  })
+})
+
+it('offers to clear understanding only, and only once a choice is made', () => {
+  show({ initial })
+  expect(
+    screen.queryByRole('button', { name: 'Clear choice' }),
+  ).not.toBeInTheDocument()
+  fireEvent.click(choice('Understanding', 'Developing'))
+  expect(
+    within(screen.getByRole('group', { name: 'Understanding' })).getByRole(
+      'button',
+      { name: 'Clear choice' },
+    ),
+  ).toBeInTheDocument()
 })
 
 it('keeps the save bar visible and announces save results', async () => {
@@ -202,7 +246,7 @@ it('discards a draft back to the saved review', () => {
   fireEvent.click(choice('Understanding', 'Developing'))
   fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(choice('Product name', 'Present')).toBeChecked()
-  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+  expectNotYetAssessed()
   expect(screen.getByText('No changes')).toBeInTheDocument()
 })
 
@@ -228,7 +272,7 @@ it('defaults missing reviews to unchecked and not assessed', () => {
   show()
   expect(choice('Product name', 'Not yet checked')).toBeChecked()
   expect(choice('Optional styling (optional)', 'Not yet checked')).toBeChecked()
-  expect(choice('Understanding', 'Not yet assessed')).toBeChecked()
+  expectNotYetAssessed()
 })
 
 it('does not mark a lesson without required deliverables complete', () => {
@@ -242,7 +286,7 @@ it('shows the suggested question before understanding choices', () => {
   expect(
     screen
       .getByText('Why use a grid?')
-      .compareDocumentPosition(choice('Understanding', 'Not yet assessed')) &
+      .compareDocumentPosition(choice('Understanding', 'Needs support')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
 })

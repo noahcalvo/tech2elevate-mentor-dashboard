@@ -240,7 +240,7 @@ it('lists all eight lessons with neutral unreviewed progress and exact review li
       within(item).queryByRole('link', { name: 'Open week 5 review' }),
     )!
   expect(within(week5).getByText('Not checked')).toBeInTheDocument()
-  expect(within(week5).getByText('Not reviewed')).toBeInTheDocument()
+  expect(within(week5).getByText('Not yet assessed')).toBeInTheDocument()
 })
 
 it('shows a clean save bar before any review changes', async () => {
@@ -276,7 +276,12 @@ it('opens the next student with their own review when the page is reused', async
     </UnsavedChangesProvider>,
   )
   await screen.findByRole('heading', { name: 'Elijah Brooks' })
-  expect(screen.getByRole('radio', { name: 'Not yet assessed' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Developing' })).not.toBeChecked()
+  expect(
+    within(screen.getByRole('group', { name: / review$/ })).getByText(
+      'Not yet assessed',
+    ),
+  ).toBeInTheDocument()
 })
 
 it('does not replace the next student with a late refresh of the previous student', async () => {
