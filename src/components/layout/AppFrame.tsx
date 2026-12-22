@@ -7,7 +7,6 @@ import { SideNavigation } from './SideNavigation'
 import { NavMenuProvider } from './NavMenu'
 import { BetaNotice } from './BetaNotice'
 import {
-  HeadingFocusAfterMenu,
   HeadingFocusContext,
   useHeadingFocusOnNavigation,
 } from './useHeadingFocus'
@@ -25,7 +24,6 @@ export function AppFrame({ children }: PropsWithChildren) {
   return (
     <HeadingFocusContext.Provider value={headingFocus}>
       <NavMenuProvider>
-        <HeadingFocusAfterMenu />
         <div className={styles.shell}>
           <a href="#mainNavigation" className={styles.skip}>
             Skip to navigation

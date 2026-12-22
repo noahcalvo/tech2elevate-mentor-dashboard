@@ -11,6 +11,12 @@ const sideLink = (page: Page, name: string) =>
     .getByRole('navigation', { name: 'Primary Navigation' })
     .getByRole('link', { name, exact: true })
 
+/** Open Overview and wait for fetched content, which proves it has hydrated. */
+async function openOverview(page: Page) {
+  await page.goto('/')
+  await expect(page.getByText('Currently teaching')).toBeVisible()
+}
+
 /** Hold the student's record so the loading heading stays until released. */
 async function holdStudent(page: Page) {
   let release = () => {}
@@ -27,7 +33,7 @@ async function holdStudent(page: Page) {
 test.beforeEach(({ signInAs }) => signInAs('mentor'))
 
 test('following links focuses each new page heading', async ({ page }) => {
-  await page.goto('/')
+  await openOverview(page)
   await expect(heading(page, 'Overview')).toBeVisible()
   await expect(page.locator('body')).toBeFocused()
 
@@ -42,7 +48,7 @@ test('following links focuses each new page heading', async ({ page }) => {
 })
 
 test('query string changes keep focus on the control', async ({ page }) => {
-  await page.goto('/')
+  await openOverview(page)
   await sideLink(page, 'Students').click()
   await expect(heading(page, 'Students')).toBeFocused()
 
@@ -59,7 +65,12 @@ test('query string changes keep focus on the control', async ({ page }) => {
 })
 
 test('hash links do not focus the page heading', async ({ page }) => {
-  await page.goto('/curriculum/week-1')
+  await openOverview(page)
+  await sideLink(page, 'Curriculum').click()
+  await expect(heading(page, 'Curriculum')).toBeFocused()
+  await page.locator('main a[href="/curriculum/week-1"]').first().click()
+  await expect(page).toHaveURL(/\/curriculum\/week-1$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await page.getByRole('link', { name: 'Mentor guide' }).click()
   await expect(page).toHaveURL(/\/curriculum#mentor-guide$/)
   await expect(heading(page, 'Curriculum')).toBeVisible()

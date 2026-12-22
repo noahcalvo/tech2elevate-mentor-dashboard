@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { AppFrame } from '@/components/layout/AppFrame'
 import { PageHeader } from '@/components/PageHeader'
-import { UnsavedChangesProvider } from '@/components/UnsavedChanges'
+import {
+  UnsavedChangesProvider,
+  useReportUnsavedChanges,
+} from '@/components/UnsavedChanges'
 import { ViewerProvider } from '@/components/ViewerProvider'
 import { testClientViewer } from '../helpers/viewer'
 
@@ -80,6 +83,8 @@ beforeEach(() => {
     configurable: true,
     value: function (this: HTMLDialogElement) {
       this.removeAttribute('open')
+      // Browsers send this event after close() returns.
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
     },
   })
 })
@@ -128,14 +133,14 @@ it('focuses the heading instead of the menu button after a dialog link', () => {
   expect(heading('Students')).toHaveFocus()
 })
 
-it('focuses the heading when the dialog is still open as the page changes', () => {
+it('focuses the heading when the dialog is still open as the page changes', async () => {
   setViewport(true)
   const navigate = open('/students', page('Students'))
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
   act(() => screen.getByRole('link', { name: 'tech2elevate' }).focus())
   navigate('/', page('Overview'))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(heading('Overview')).toHaveFocus()
+  await waitFor(() => expect(heading('Overview')).toHaveFocus())
 })
 
 it('returns focus to the menu button when the dialog closes without navigating', () => {
@@ -148,6 +153,32 @@ it('returns focus to the menu button when the dialog closes without navigating',
   const close = screen.getByRole('button', { name: 'Close navigation' })
   act(() => close.focus())
   fireEvent.click(close)
+  expect(menu).toHaveFocus()
+})
+
+it('focuses the heading once an unsaved changes dialog closes, then leaves the menu alone', async () => {
+  setViewport(true)
+  function Draft() {
+    useReportUnsavedChanges(true)
+    return null
+  }
+  const navigate = open('/students/avery', page('Avery Meadow', <Draft />))
+  fireEvent.click(screen.getByRole('link', { name: 'Workspace' }))
+  const stay = screen.getByRole('button', { name: 'Stay' })
+  act(() => stay.focus())
+
+  // The browser's Back button changes the page behind the dialog.
+  navigate('/students', page('Students'))
+  expect(heading('Students')).not.toHaveFocus()
+  fireEvent.click(stay)
+  await waitFor(() => expect(heading('Students')).toHaveFocus())
+
+  const menu = screen.getByRole('button', { name: 'Menu' })
+  fireEvent.click(menu)
+  const close = screen.getByRole('button', { name: 'Close navigation' })
+  act(() => close.focus())
+  fireEvent.click(close)
+  await act(async () => {})
   expect(menu).toHaveFocus()
 })
 
