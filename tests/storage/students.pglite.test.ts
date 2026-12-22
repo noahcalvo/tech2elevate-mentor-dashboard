@@ -473,4 +473,135 @@ describe('PostgreSQL student storage', () => {
       await store.getLessonReview(bothSchools, student.id, 'week-1'),
     ).toEqual(stale)
   })
+
+  describe('restoring an archived student', () => {
+    const archiver = { id: 'mentor-a', name: 'Mentor A' }
+    const restorer = { id: 'mentor-b', name: 'Mentor B' }
+    const review = {
+      deliverables: { 'week-1-live-preview': 'present' as const },
+      understanding: 'confident' as const,
+    }
+
+    async function archivedStudent(name: string, schoolId: string) {
+      const store = createStudentStore(database)
+      const student = await store.createStudent(archiver, bothSchools, {
+        name,
+        mentorName: 'Mentor A',
+        schoolId,
+      })
+      await store.saveLessonReview(
+        archiver,
+        bothSchools,
+        student.id,
+        'week-1',
+        review,
+        null,
+      )
+      await store.archiveStudent(archiver, bothSchools, student.id)
+      return student
+    }
+
+    it('lists only archived students in scope, by name, for all schools or one', async () => {
+      const store = createStudentStore(database)
+      const second = await archivedStudent('Zuri Example', 'school-maple')
+      const first = await archivedStudent('Ari Example', 'school-maple')
+      const lake = await archivedStudent('Lake Example', 'school-lake')
+      const active = await store.createStudent(archiver, bothSchools, {
+        name: 'Active Example',
+        mentorName: 'Mentor A',
+        schoolId: 'school-maple',
+      })
+      const maple = new Set(['school-maple'])
+
+      expect(await store.listArchivedStudents(maple)).toEqual([
+        { ...first, archived: true },
+        { ...second, archived: true },
+      ])
+      expect(
+        (await store.listArchivedStudents(bothSchools)).map(({ id }) => id),
+      ).toEqual([first.id, lake.id, second.id])
+      expect(
+        (await store.listArchivedStudents(bothSchools, 'school-lake')).map(
+          ({ id }) => id,
+        ),
+      ).toEqual([lake.id])
+      expect(await store.listArchivedStudents(new Set())).toEqual([])
+      await expect(
+        store.listArchivedStudents(maple, 'school-lake'),
+      ).rejects.toThrow(SchoolNotFoundError)
+      expect(await store.listStudents(bothSchools)).toEqual([active])
+    })
+
+    it('returns the student to the active list with reviews and history intact', async () => {
+      const store = createStudentStore(database)
+      const student = await archivedStudent('Ari Example', 'school-maple')
+      const history = await store.listAudit(bothSchools, student.id)
+
+      expect(
+        await store.restoreStudent(
+          restorer,
+          new Set(['school-maple']),
+          student.id,
+        ),
+      ).toEqual(student)
+
+      expect(await store.listStudents(bothSchools)).toEqual([student])
+      expect(await store.listArchivedStudents(bothSchools)).toEqual([])
+      expect(await store.listReviews(bothSchools, student.id)).toEqual([
+        { lessonId: 'week-1', ...review },
+      ])
+      const audit = await store.listAudit(bothSchools, student.id)
+      expect(audit?.slice(0, -1)).toEqual(history)
+      expect(audit?.at(-1)).toMatchObject({
+        actorId: 'mentor-b',
+        actorName: 'Mentor B',
+        action: 'student.restored',
+        before: { archived: true },
+        after: { archived: false },
+      })
+    })
+
+    it('reports a conflict without a second audit event when the student is already active', async () => {
+      const store = createStudentStore(database)
+      const student = await archivedStudent('Ari Example', 'school-maple')
+      await store.restoreStudent(restorer, bothSchools, student.id)
+      const history = await store.listAudit(bothSchools, student.id)
+
+      await expect(
+        store.restoreStudent(archiver, bothSchools, student.id),
+      ).rejects.toThrow(StudentConflictError)
+      expect(await store.listAudit(bothSchools, student.id)).toEqual(history)
+    })
+
+    it("treats another school's student, archived or active, and unknown IDs as not found", async () => {
+      const store = createStudentStore(database)
+      const archived = await archivedStudent('Lake Example', 'school-lake')
+      const active = await store.createStudent(archiver, bothSchools, {
+        name: 'Active Example',
+        mentorName: 'Mentor A',
+        schoolId: 'school-lake',
+      })
+      for (const id of [archived.id, active.id, 'unknown-student']) {
+        await expect(
+          store.restoreStudent(restorer, new Set(['school-maple']), id),
+        ).rejects.toThrow(StudentNotFoundError)
+      }
+      expect(await store.getStudent(bothSchools, archived.id)).toBeNull()
+      expect(await store.listAudit(bothSchools, archived.id)).toHaveLength(3)
+    })
+
+    it('keeps the student archived when the audit insert fails', async () => {
+      const store = createStudentStore(database)
+      const student = await archivedStudent('Ari Example', 'school-maple')
+      await expect(
+        store.restoreStudent(
+          { id: '', name: 'Mentor B' },
+          bothSchools,
+          student.id,
+        ),
+      ).rejects.toThrow()
+      expect(await store.getStudent(bothSchools, student.id)).toBeNull()
+      expect(await store.listAudit(bothSchools, student.id)).toHaveLength(3)
+    })
+  })
 })
