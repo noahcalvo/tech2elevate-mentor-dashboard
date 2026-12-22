@@ -145,6 +145,7 @@ export function createSchoolStore(database: Database) {
         if (before.currentLessonId !== expectedLessonId) {
           throw new SchoolConflictError('School changed since it was loaded')
         }
+        if (before.currentLessonId === lessonId) return before
         await transaction.query(
           `UPDATE schools
            SET current_lesson_id = $1,
@@ -153,6 +154,14 @@ export function createSchoolStore(database: Database) {
                current_lesson_updated_at = now()
            WHERE id = $4`,
           [lessonId, actor.id, actor.name, id],
+        )
+        await recordAudit(
+          transaction,
+          actor,
+          { schoolId: id },
+          'school.week_changed',
+          { currentLessonId: before.currentLessonId },
+          { currentLessonId: lessonId },
         )
         return { ...before, currentLessonId: lessonId }
       })

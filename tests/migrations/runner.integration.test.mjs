@@ -373,6 +373,11 @@ test('the restricted runtime can append audit events but cannot rewrite or own t
     ['runtime-deck', 'synthetic-actor', 'Synthetic Mentor'],
   )
   assert.equal(removed.rows.length, 1)
+  await target.client.query(
+    `INSERT INTO "${target.schema}".audit_events
+       (actor_id, actor_name, deck_id, action, after_value)
+     VALUES ('synthetic-actor', 'Synthetic Mentor', 'runtime-deck', 'deck.removed', 'null')`,
+  )
   for (const sql of [
     `DELETE FROM "${target.schema}".decks WHERE false`,
     `UPDATE "${target.schema}".schools SET name = 'Renamed' WHERE false`,

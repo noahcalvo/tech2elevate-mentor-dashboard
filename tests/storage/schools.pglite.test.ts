@@ -39,6 +39,14 @@ describe('PostgreSQL school storage', () => {
     await postgres.close()
   })
 
+  const auditEvents = async () =>
+    (
+      await postgres.query(
+        `SELECT actor_id, actor_name, school_id, action, before_value, after_value
+         FROM audit_events ORDER BY id`,
+      )
+    ).rows
+
   it('creates a school and an admin invite without assigning a membership', async () => {
     const store = createSchoolStore(database)
     const { school, adminInvite } = await store.createSchool(
@@ -172,6 +180,7 @@ describe('PostgreSQL school storage', () => {
       store.setCurrentLesson(mentor, scope, 'school-lake', 'week-2', 'week-1'),
     ).rejects.toThrow(SchoolNotFoundError)
     expect((await schoolRow()).rows).toEqual(before)
+    expect(await auditEvents()).toEqual([])
   })
 
   it('moves a school to a new week and records who did it', async () => {
@@ -203,6 +212,71 @@ describe('PostgreSQL school storage', () => {
     expect(recorded.rows).toEqual([
       { id: 'mentor-a', name: 'Mentor A', dated: true },
     ])
+    expect(await auditEvents()).toEqual([
+      {
+        actor_id: 'mentor-a',
+        actor_name: 'Mentor A',
+        school_id: 'school-maple',
+        action: 'school.week_changed',
+        before_value: { currentLessonId: 'week-1' },
+        after_value: { currentLessonId: 'week-2' },
+      },
+    ])
+  })
+
+  it('records nothing when the school is already on the chosen week', async () => {
+    const store = createSchoolStore(database)
+    const other = { id: 'mentor-b', name: 'Mentor B' }
+    await store.setCurrentLesson(
+      mentor,
+      bothSchools,
+      'school-maple',
+      'week-2',
+      'week-1',
+    )
+    const schoolRows = async () =>
+      (await postgres.query('SELECT * FROM schools ORDER BY id')).rows
+    const before = { schools: await schoolRows(), events: await auditEvents() }
+
+    await expect(
+      store.setCurrentLesson(
+        other,
+        bothSchools,
+        'school-maple',
+        'week-2',
+        'week-2',
+      ),
+    ).resolves.toEqual({
+      id: 'school-maple',
+      name: 'Maple Grove',
+      currentLessonId: 'week-2',
+    })
+
+    expect({
+      schools: await schoolRows(),
+      events: await auditEvents(),
+    }).toEqual(before)
+  })
+
+  it('keeps the current week when the audit insert fails', async () => {
+    await postgres.exec(
+      `ALTER TABLE audit_events ADD CHECK (action <> 'school.week_changed')`,
+    )
+    const schoolRows = async () =>
+      (await postgres.query('SELECT * FROM schools ORDER BY id')).rows
+    const before = await schoolRows()
+
+    await expect(
+      createSchoolStore(database).setCurrentLesson(
+        mentor,
+        bothSchools,
+        'school-maple',
+        'week-2',
+        'week-1',
+      ),
+    ).rejects.toMatchObject({ code: '23514' })
+
+    expect(await schoolRows()).toEqual(before)
   })
 
   it('rejects a stale move and keeps the current week', async () => {
@@ -228,6 +302,7 @@ describe('PostgreSQL school storage', () => {
     expect(await store.getSchool(bothSchools, 'school-maple')).toMatchObject({
       currentLessonId: 'week-2',
     })
+    expect(await auditEvents()).toHaveLength(1)
   })
 
   it('rejects an unknown lesson or school', async () => {
@@ -252,6 +327,7 @@ describe('PostgreSQL school storage', () => {
       ),
     ).rejects.toThrow(SchoolNotFoundError)
     expect(await store.getSchool(new Set(['nowhere']), 'nowhere')).toBeNull()
+    expect(await auditEvents()).toEqual([])
   })
 
   it("lists only a school's active students and their reviews", async () => {
