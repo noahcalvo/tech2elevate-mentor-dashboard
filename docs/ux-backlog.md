@@ -79,6 +79,7 @@ The stored values are unchanged. The understanding labels are now the three in D
 | S2  | Decide whether student and mentor assignments are authorization boundaries                                                                                                                                              | Program and security decision     |          |
 | S3  | Data retention, consent and privacy policy for student records                                                                                                                                                          | Legal, privacy and program owners |          |
 | S4  | **Done:** People without access see a no-access page. People and Schools explain missing permission to users without the role, with the same message whether or not the school exists. Student records stay "not found" |                                   |          |
+| X1  | **Done:** week changes, deck uploads and deck removals are recorded in the audit log                                                                                                                                    |                                   |          |
 
 ## Phase 1 remainder — restyle and accessibility
 

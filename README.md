@@ -56,11 +56,10 @@ have friendly messages; error stacks appear only in development.
   school's student records return "not found". People and Schools show anyone
   without the role the same no-permission message, whether or not the school
   exists.
-- **Audit:** changes to students, reviews, people and invites, and new schools,
-  record the signed-in actor in an append-only audit table. The app's database
-  login cannot update, delete or truncate audit events, or change the schema.
-  Active-week and deck changes are not in that table yet: the school keeps only
-  who last changed its week, and each deck keeps who added and removed it.
+- **Audit:** changes to students, reviews, people and invites, new schools,
+  active-week changes, and added or removed decks record the signed-in actor in
+  an append-only audit table. The app's database login cannot update, delete or
+  truncate audit events, or change the schema.
 
 ## Local setup
 

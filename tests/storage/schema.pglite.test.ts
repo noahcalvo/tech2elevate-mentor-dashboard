@@ -3,6 +3,10 @@ import { PGlite } from '@electric-sql/pglite'
 
 import { insertSampleSchools, readMigrations } from './migrations'
 
+const insertDeck = `INSERT INTO decks
+  (id, lesson_id, instructor_name, name, object_key, size_bytes, uploaded_by_id, uploaded_by_name)
+  VALUES ('deck-one', 'week-1', 'Sam P.', 'Deck', 'decks/week-1/deck-one.pdf', 1, 'u', 'User')`
+
 describe('schools schema', () => {
   let postgres: PGlite
 
@@ -87,6 +91,71 @@ describe('schools schema', () => {
       postgres.query(`INSERT INTO audit_events (actor_id, actor_name, invite_id, action, after_value)
       VALUES ('u', 'User', 'invite-one', 'test', '{}')`),
     ).resolves.toBeDefined()
+  })
+
+  it('allows a deck-only audit event for a deck that exists', async () => {
+    await migrate(await readMigrations())
+    await postgres.exec(insertDeck)
+    const record = (deckId: string) =>
+      postgres.query(
+        `INSERT INTO audit_events (actor_id, actor_name, deck_id, action, after_value)
+         VALUES ('u', 'User', $1, 'test', '{}')`,
+        [deckId],
+      )
+    await expect(record('deck-one')).resolves.toBeDefined()
+    await expect(record('missing')).rejects.toThrow(
+      'violates foreign key constraint',
+    )
+  })
+
+  it('adds deck audit events without disturbing the version still running', async () => {
+    await postgres.exec('CREATE ROLE app_runtime NOLOGIN')
+    const migrations = await readMigrations()
+    const index = migrations.findIndex(({ name }) =>
+      name.endsWith('_deck_audit_events'),
+    )
+    expect(index).toBeGreaterThan(0)
+    await migrate(migrations.slice(0, index))
+    await insertSampleSchools(postgres)
+    await postgres.exec(`${insertDeck};
+      INSERT INTO users (id, github_id, github_login) VALUES ('u', 123, 'example');
+      INSERT INTO students (id, name, mentor_name, school_id)
+        VALUES ('s', 'Avery Example', 'Mentor A', 'school-maple');
+      INSERT INTO invites (id, school_id, role, token_hash, created_by_id, expires_at)
+        VALUES ('i', 'school-maple', 'mentor', '\\x01', 'u', now())`)
+    // The column list the deployed version sends, once per kind of subject.
+    const recordAsBefore = async () => {
+      for (const subject of [
+        ['s', null, null, null],
+        [null, 'school-maple', null, null],
+        [null, null, 'u', null],
+        [null, null, null, 'i'],
+      ]) {
+        await postgres.query(
+          `INSERT INTO audit_events
+             (actor_id, actor_name, student_id, school_id, subject_user_id, invite_id, action, before_value, after_value)
+           VALUES ('u', 'User', $1, $2, $3, $4, 'test', NULL, '{}')`,
+          subject,
+        )
+      }
+    }
+    await postgres.exec('SET ROLE app_runtime')
+    await recordAsBefore()
+    await postgres.exec('RESET ROLE')
+    const events = async () =>
+      (await postgres.query('SELECT * FROM audit_events ORDER BY id')).rows
+    const existing = await events()
+
+    await migrate(migrations.slice(index))
+
+    expect(await events()).toMatchObject(existing)
+    await postgres.exec('SET ROLE app_runtime')
+    await recordAsBefore()
+    await postgres.exec(`${insertDeck.replaceAll('deck-one', 'deck-two')};
+      INSERT INTO audit_events (actor_id, actor_name, deck_id, action, after_value)
+        VALUES ('u', 'User', 'deck-two', 'test', '{}')`)
+    await postgres.exec('RESET ROLE')
+    expect(await events()).toHaveLength(9)
   })
 
   it('rejects a student with an unknown school', async () => {
