@@ -78,6 +78,33 @@ it('formats each audit action using readable field and option labels', () => {
   })
 })
 
+it('says a next step changed, after the other review changes, without any text', () => {
+  const changed = (after: Record<string, unknown>) =>
+    describeAuditEvent(
+      {
+        ...reviewed,
+        before: {
+          lessonId: 'week-4',
+          understanding: 'developing',
+          deliverables: {},
+        },
+        after: {
+          lessonId: 'week-4',
+          understanding: 'developing',
+          deliverables: {},
+          ...after,
+        },
+      },
+      schools,
+    ).details
+  expect(changed({ nextStepChanged: true })).toEqual(['Next step updated'])
+  expect(
+    changed({ understanding: 'confident', nextStepChanged: true }),
+  ).toEqual(['Understanding: Developing → Confident', 'Next step updated'])
+  expect(changed({})).toEqual([])
+  expect(changed({ nextStepChanged: 'Add a footer.' })).toEqual([])
+})
+
 it('labels a cleared understanding in history', () => {
   expect(
     describeAuditEvent(

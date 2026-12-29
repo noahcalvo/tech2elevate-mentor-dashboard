@@ -54,6 +54,10 @@ const expectNotYetAssessed = () => {
     expect(radio).not.toBeChecked()
   expect(screen.getByText('Not yet assessed')).toBeInTheDocument()
 }
+const nextStepField = () =>
+  screen.getByRole('textbox', { name: 'Next step (optional)' })
+const sentBody = (fetcher: jest.SpyInstance, call = 0) =>
+  JSON.parse(String(fetcher.mock.calls[call][1]?.body))
 const show = (
   props: Partial<React.ComponentProps<typeof LessonReviewForm>> = {},
 ) =>
@@ -119,7 +123,8 @@ it('clears a mistaken understanding choice and saves it as not yet assessed', as
   expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
     ...initial,
     understanding: 'not_yet_assessed',
-    expected: saved,
+    nextStep: null,
+    expected: { ...saved, nextStep: null },
   })
 })
 
@@ -155,7 +160,8 @@ it('keeps the save bar visible and announces save results', async () => {
   expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
     deliverables: initial.deliverables,
     understanding: 'developing',
-    expected: initial,
+    nextStep: null,
+    expected: { ...initial, nextStep: null },
   })
   await act(async () => {
     finish(response())
@@ -206,6 +212,7 @@ it('loads the latest review and uses it as the next save baseline without a prop
       extra: 'not_yet_checked',
     },
     understanding: 'confident',
+    nextStep: 'Add a footer.',
   }
   const detail: Detail = {
     student: emptyDetail.student,
@@ -228,6 +235,7 @@ it('loads the latest review and uses it as the next save baseline without a prop
   )
   expect(choice('Product name', 'Not yet complete')).toBeChecked()
   expect(choice('Product image', 'Present')).toBeChecked()
+  expect(nextStepField()).toHaveValue('Add a footer.')
   expect(screen.getByText('No changes')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save review' })).toBeDisabled()
   fireEvent.click(choice('Understanding', 'Needs support'))
@@ -236,6 +244,7 @@ it('loads the latest review and uses it as the next save baseline without a prop
   expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
     deliverables: latest.deliverables,
     understanding: 'needs_support',
+    nextStep: 'Add a footer.',
     expected: latest,
   })
 })
@@ -289,4 +298,111 @@ it('shows the suggested question before understanding choices', () => {
       .compareDocumentPosition(choice('Understanding', 'Needs support')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
+})
+
+describe('next step', () => {
+  const saved = { ...initial, nextStep: 'Add a footer.' }
+
+  it('offers an optional next step with a hint and a character count', () => {
+    show({ initial: saved })
+    const field = nextStepField()
+    expect(
+      screen.getByRole('heading', { name: '3. Next step' }),
+    ).toBeInTheDocument()
+    expect(field.tagName).toBe('TEXTAREA')
+    expect(field).toHaveValue('Add a footer.')
+    expect(field).toHaveAttribute('maxLength', '280')
+    expect(field).toHaveAccessibleDescription(
+      'Describe the work to do next, not the person. For example: Add alt text to the gallery images. 13 of 280 characters',
+    )
+    fireEvent.change(field, { target: { value: 'Add a nav bar' } })
+    expect(screen.getByText('13 of 280 characters')).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'Add a nav bar.' } })
+    expect(screen.getByText('14 of 280 characters')).toBeInTheDocument()
+  })
+
+  it('starts empty when no next step is saved', () => {
+    show({ initial })
+    expect(nextStepField()).toHaveValue('')
+    expect(screen.getByText('0 of 280 characters')).toBeInTheDocument()
+  })
+
+  it('announces the count only when 20 or fewer characters remain', () => {
+    show()
+    const live = screen.getByTestId('next-step-limit')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    fireEvent.change(nextStepField(), { target: { value: 'a'.repeat(259) } })
+    expect(live).toBeEmptyDOMElement()
+    fireEvent.change(nextStepField(), { target: { value: 'a'.repeat(260) } })
+    expect(live).toHaveTextContent('20 characters or fewer left.')
+    fireEvent.change(nextStepField(), { target: { value: 'a'.repeat(279) } })
+    expect(live).toHaveTextContent('20 characters or fewer left.')
+    fireEvent.change(nextStepField(), { target: { value: 'a'.repeat(280) } })
+    expect(live).toHaveTextContent('No characters left.')
+  })
+
+  it('saves a one-line next step with its baseline and uses it for the next save', async () => {
+    const fetcher = jest.spyOn(global, 'fetch').mockResolvedValue(response())
+    const onDirtyChange = jest.fn()
+    show({ initial: saved, onDirtyChange })
+    fireEvent.change(nextStepField(), {
+      target: { value: '  Add a header\n with a logo.  ' },
+    })
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+    await screen.findByText('Review saved.')
+    expect(sentBody(fetcher)).toEqual({
+      ...initial,
+      nextStep: 'Add a header with a logo.',
+      expected: saved,
+    })
+    expect(nextStepField()).toHaveValue('Add a header with a logo.')
+    fireEvent.change(nextStepField(), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
+    expect(sentBody(fetcher, 1)).toEqual({
+      ...initial,
+      nextStep: null,
+      expected: { ...initial, nextStep: 'Add a header with a logo.' },
+    })
+  })
+
+  it('discards an edited next step back to the saved one', () => {
+    show({ initial: saved })
+    fireEvent.change(nextStepField(), { target: { value: 'Something else' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(nextStepField()).toHaveValue('Add a footer.')
+    expect(screen.getByText('No changes')).toBeInTheDocument()
+  })
+
+  it('keeps the typed next step after a conflict until the latest is loaded', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(response(409))
+    const latest = { ...saved, nextStep: 'Add a header.' }
+    show({
+      initial: saved,
+      refresh: async () => ({
+        ...emptyDetail,
+        reviews: [{ lessonId: 'lesson-1', ...latest }],
+      }),
+    })
+    fireEvent.change(nextStepField(), { target: { value: 'Add a nav bar.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+    await screen.findByRole('alert')
+    expect(nextStepField()).toHaveValue('Add a nav bar.')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Discard draft and load latest' }),
+    )
+    await waitFor(() => expect(nextStepField()).toHaveValue('Add a header.'))
+  })
+
+  it('can be reached by keyboard after the understanding choices', () => {
+    show()
+    expect(
+      choice('Understanding', 'Confident').compareDocumentPosition(
+        nextStepField(),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(nextStepField()).not.toHaveAttribute('tabindex')
+  })
 })

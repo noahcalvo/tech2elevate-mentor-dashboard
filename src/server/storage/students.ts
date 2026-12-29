@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 
 import { lessons } from '@/features/curriculum/lessons'
+import {
+  nextStepLimit,
+  normalizeNextStep,
+} from '@/features/students/review/types'
 import { recordAudit } from './audit'
 
 import type { DeliverableState } from '@/features/curriculum/progress'
@@ -23,8 +27,19 @@ export type LessonReview = {
   deliverables: Record<string, DeliverableState>
   understanding:
     'not_yet_assessed' | 'needs_support' | 'developing' | 'confident'
+  // Missing means "leave it as it is": pages loaded before Next step existed
+  // don't send it, and must not clear it.
+  nextStep?: string | null
 }
-type AuditedLessonReview = LessonReview & { lessonId: string }
+type SavedLessonReview = Omit<LessonReview, 'nextStep'> & {
+  nextStep: string | null
+}
+// Audit values never hold the Next step text, only that it changed, so a
+// future retention rule can delete the text from the review row alone.
+type AuditedLessonReview = Omit<LessonReview, 'nextStep'> & {
+  lessonId: string
+  nextStepChanged?: true
+}
 type AuditEvent = {
   actorId: string
   actorName: string
@@ -40,8 +55,9 @@ export class ReviewConflictError extends Error {}
 export class StudentConflictError extends Error {}
 
 function sameReview(
-  current: LessonReview | null,
+  current: SavedLessonReview | null,
   expected: LessonReview | null,
+  compareNextStep: boolean,
 ) {
   if (!current || !expected) return current === expected
   if (!expected.deliverables || typeof expected.deliverables !== 'object') {
@@ -49,6 +65,7 @@ function sameReview(
   }
   const keys = Object.keys(current.deliverables)
   return (
+    (!compareNextStep || current.nextStep === (expected.nextStep || null)) &&
     current.understanding === expected.understanding &&
     keys.length === Object.keys(expected.deliverables).length &&
     keys.every(
@@ -230,39 +247,76 @@ export function createStudentStore(database: Database) {
       ) {
         throw new InvalidReviewError('Invalid lesson review')
       }
+      const sendsNextStep = review.nextStep !== undefined
+      const isNextStep = (value: unknown) =>
+        value === null || typeof value === 'string'
+      const nextStep =
+        typeof review.nextStep === 'string'
+          ? normalizeNextStep(review.nextStep)
+          : null
+      if (
+        sendsNextStep &&
+        (!isNextStep(review.nextStep) ||
+          (nextStep?.length ?? 0) > nextStepLimit ||
+          (expected !== null &&
+            (typeof expected !== 'object' || !isNextStep(expected.nextStep))))
+      ) {
+        throw new InvalidReviewError('Invalid lesson review')
+      }
 
       return database.transaction(async (transaction) => {
         await lockStudent(transaction, scope, studentId)
-        const existing = await transaction.query<LessonReview>(
-          'SELECT deliverables, understanding FROM lesson_reviews WHERE student_id = $1 AND lesson_id = $2',
+        const existing = await transaction.query<SavedLessonReview>(
+          'SELECT deliverables, understanding, next_step AS "nextStep" FROM lesson_reviews WHERE student_id = $1 AND lesson_id = $2',
           [studentId, lessonId],
         )
-        if (!sameReview(existing.rows[0] ?? null, expected)) {
+        const current = existing.rows[0] ?? null
+        if (!sameReview(current, expected, sendsNextStep)) {
           throw new ReviewConflictError('Review changed since it was loaded')
         }
         await transaction.query(
-          `INSERT INTO lesson_reviews (student_id, lesson_id, deliverables, understanding)
-           VALUES ($1, $2, $3::jsonb, $4)
-           ON CONFLICT (student_id, lesson_id) DO UPDATE SET deliverables = EXCLUDED.deliverables, understanding = EXCLUDED.understanding`,
+          `INSERT INTO lesson_reviews (student_id, lesson_id, deliverables, understanding, next_step)
+           VALUES ($1, $2, $3::jsonb, $4, $5)
+           ON CONFLICT (student_id, lesson_id) DO UPDATE SET deliverables = EXCLUDED.deliverables, understanding = EXCLUDED.understanding,
+             next_step = CASE WHEN $6::boolean THEN EXCLUDED.next_step ELSE lesson_reviews.next_step END`,
           [
             studentId,
             lessonId,
             JSON.stringify(review.deliverables),
             review.understanding,
+            nextStep,
+            sendsNextStep,
           ],
         )
-        const before = existing.rows[0]
-          ? { ...existing.rows[0], lessonId }
+        const saved: SavedLessonReview = {
+          deliverables: review.deliverables,
+          understanding: review.understanding,
+          nextStep: sendsNextStep ? nextStep : (current?.nextStep ?? null),
+        }
+        const before: AuditedLessonReview | null = current
+          ? {
+              deliverables: current.deliverables,
+              understanding: current.understanding,
+              lessonId,
+            }
           : null
+        const after: AuditedLessonReview = {
+          deliverables: saved.deliverables,
+          understanding: saved.understanding,
+          lessonId,
+        }
+        if (saved.nextStep !== (current?.nextStep ?? null)) {
+          after.nextStepChanged = true
+        }
         await recordAudit(
           transaction,
           actor,
           { studentId },
           'lesson.reviewed',
           before,
-          { ...review, lessonId },
+          after,
         )
-        return review
+        return saved
       })
     },
 
@@ -271,8 +325,8 @@ export function createStudentStore(database: Database) {
       studentId: string,
       lessonId: string,
     ) {
-      const result = await database.query<LessonReview>(
-        `SELECT r.deliverables, r.understanding
+      const result = await database.query<SavedLessonReview>(
+        `SELECT r.deliverables, r.understanding, r.next_step AS "nextStep"
          FROM lesson_reviews r JOIN students s ON s.id = r.student_id
          WHERE r.student_id = $1 AND r.lesson_id = $2 AND s.school_id = ANY($3::text[])`,
         [studentId, lessonId, [...scope]],
@@ -312,9 +366,9 @@ export function createStudentStore(database: Database) {
 
     async listReviews(scope: SchoolScope, studentId: string) {
       const result = await database.query<
-        AuditedLessonReview & { hasReview: boolean }
+        SavedLessonReview & { lessonId: string; hasReview: boolean }
       >(
-        `SELECT r.lesson_id AS "lessonId", r.deliverables, r.understanding,
+        `SELECT r.lesson_id AS "lessonId", r.deliverables, r.understanding, r.next_step AS "nextStep",
                 r.student_id IS NOT NULL AS "hasReview"
          FROM students s LEFT JOIN lesson_reviews r ON r.student_id = s.id
          WHERE s.id = $1 AND s.school_id = ANY($2::text[])

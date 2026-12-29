@@ -81,6 +81,8 @@ export function describeAuditEvent(event: Audit, schools: readonly School[]) {
       deliverableLabels[String(value)],
     )
   }
+  // Only the fact of a change is recorded, never the Next step text.
+  if (after.nextStepChanged === true) details.push('Next step updated')
   return {
     when: new Date(event.createdAt).toLocaleString('en-US', {
       year: 'numeric',

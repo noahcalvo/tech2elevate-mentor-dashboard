@@ -11,6 +11,7 @@ export type Review = {
   lessonId: string
   deliverables: Record<string, DeliverableState>
   understanding: UnderstandingState
+  nextStep: string | null
 }
 export type Audit = {
   actorName: string
@@ -25,4 +26,12 @@ export type PanelProps = {
   detail: Detail
   lessonId: string
   refresh: () => Promise<Detail>
+}
+
+export const nextStepLimit = 280
+
+// The browser and the server both store a Next step as one trimmed line, so a
+// saved value always matches what the form shows after saving.
+export function normalizeNextStep(value: string): string | null {
+  return value.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ').trim() || null
 }

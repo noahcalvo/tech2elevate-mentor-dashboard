@@ -206,14 +206,20 @@ test('a mentor records and saves a review that survives a reload', async ({
   // These styled radios hide the native inputs visually but support keyboard input.
   await present.press('Space')
   await confident.press('Space')
+  const nextStep = page.getByRole('textbox', { name: 'Next step (optional)' })
+  await nextStep.focus()
+  await page.keyboard.type('  Add alt text\nto the gallery images.  ')
+  await expect(page.getByText('39 of 280 characters')).toBeVisible()
   await page.getByRole('button', { name: 'Save review' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Review saved.' }),
   ).toBeVisible()
+  await expect(nextStep).toHaveValue('Add alt text to the gallery images.')
 
   await page.reload()
   await expect(present).toBeChecked()
   await expect(confident).toBeChecked()
+  await expect(nextStep).toHaveValue('Add alt text to the gallery images.')
 })
 
 test('a mentor uploads a PDF deck and opens it on the stage', async ({
