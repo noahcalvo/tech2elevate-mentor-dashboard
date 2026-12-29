@@ -17,7 +17,8 @@ the program and schools approve its use, retention and consent.
   the URL) and a progress-by-week matrix. Student reviews (`/students/:id`)
   show one lesson at a time with Review, Progress and Record tabs, including
   save, discard, conflict recovery, next student, change history, editing,
-  moving and archiving. Unsaved changes are guarded during in-app navigation.
+  moving and archiving. Unsaved changes are guarded during in-app navigation
+  and on browser Back/Forward.
   **Archived students** lists a school's archived students, and any member of
   that school can restore one with their reviews and history intact.
 - **Curriculum** (`/curriculum`): the learning map, current-week marker,

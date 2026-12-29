@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -236,4 +237,66 @@ it('resolves repeated dirty leave checks after dismissing the dialog', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Check' }))
   fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(await screen.findByText('true')).toBeInTheDocument()
+})
+
+it('asks before browser Back or Forward leaves unsaved changes', async () => {
+  const navigation = Object.assign(new EventTarget(), {
+    currentEntry: { key: 'student', index: 1 },
+    traverseTo: jest.fn(() => ({
+      committed: Promise.resolve(),
+      finished: Promise.resolve(),
+    })),
+  })
+  Object.defineProperty(window, 'navigation', {
+    configurable: true,
+    value: navigation,
+  })
+  function back() {
+    const event = Object.assign(new Event('navigate', { cancelable: true }), {
+      navigationType: 'traverse',
+      destination: { key: 'students', sameDocument: true },
+    })
+    act(() => {
+      navigation.dispatchEvent(event)
+    })
+    return event
+  }
+  function Page({ dirty }: { dirty: boolean }) {
+    useReportUnsavedChanges(dirty)
+    return <p>Draft</p>
+  }
+  try {
+    const { rerender } = render(
+      <UnsavedChangesProvider>
+        <Page dirty={false} />
+      </UnsavedChangesProvider>,
+    )
+    expect(back().defaultPrevented).toBe(false)
+    rerender(
+      <UnsavedChangesProvider>
+        <Page dirty />
+      </UnsavedChangesProvider>,
+    )
+    expect(back().defaultPrevented).toBe(true)
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Discard unsaved changes?',
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(navigation.traverseTo).not.toHaveBeenCalled()
+
+    back()
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Discard changes',
+      }),
+    )
+    await waitFor(() =>
+      expect(navigation.traverseTo).toHaveBeenCalledWith('students'),
+    )
+  } finally {
+    Reflect.deleteProperty(window, 'navigation')
+  }
 })

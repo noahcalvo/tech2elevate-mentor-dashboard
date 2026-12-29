@@ -13,6 +13,7 @@ import {
 } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { installHistoryGuard } from '@/components/historyGuard'
 
 import type { MouseEvent, ReactNode } from 'react'
 
@@ -30,7 +31,8 @@ export const leaveWithoutSavingMessage =
 
 /**
  * Lets pages with drafts (for example a student review) guard navigation that
- * lives outside the page, such as the side navigation and header logo.
+ * lives outside the page, such as the side navigation, header logo and the
+ * browser's Back and Forward buttons.
  */
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -51,6 +53,23 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     },
     [],
   )
+  const confirmLeave = useCallback((opener?: HTMLElement) => {
+    if (pending.current) return Promise.resolve(false)
+    returnFocusRef.current = opener ?? null
+    return new Promise<boolean>((resolve) => {
+      pending.current = resolve
+      setIsOpen(true)
+    })
+  }, [])
+  // Without an opener, the dialog returns focus to wherever it was.
+  useEffect(
+    () =>
+      installHistoryGuard(window, {
+        isDirty: () => sources.current.size > 0,
+        confirm: () => confirmLeave(),
+      }),
+    [confirmLeave],
+  )
   const value = useMemo<UnsavedChangesRegistry>(
     () => ({
       report(source, dirty) {
@@ -58,17 +77,10 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
         else sources.current.delete(source)
       },
       hasUnsavedChanges: () => sources.current.size > 0,
-      confirmLeave: (opener) => {
-        if (pending.current) return Promise.resolve(false)
-        returnFocusRef.current = opener ?? null
-        return new Promise<boolean>((resolve) => {
-          pending.current = resolve
-          setIsOpen(true)
-        })
-      },
+      confirmLeave,
       navigate: (href) => router.push(href),
     }),
-    [router],
+    [router, confirmLeave],
   )
   return (
     <UnsavedChangesContext.Provider value={value}>
