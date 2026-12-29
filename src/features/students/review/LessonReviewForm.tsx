@@ -5,7 +5,9 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from '@/components/Link'
 import { StatusLabel } from '@/components/StatusLabel'
 import { InlineError } from '@/components/states'
+import { Field } from '@/components/ui/Field'
 import { Panel } from '@/components/ui/Panel'
+import { TextArea } from '@/components/ui/TextArea'
 import { deliverableSummary } from '@/features/curriculum/progress'
 import {
   notYetAssessedLabel,
@@ -18,16 +20,21 @@ import type { SaveState } from './ReviewSaveBar'
 import type { Lesson } from '@/features/curriculum/lessons'
 import type { DeliverableState } from '@/features/curriculum/progress'
 import type { UnderstandingState } from '@/features/curriculum/understanding'
+import { nextStepLimit, normalizeNextStep } from './types'
 import type { Detail } from './types'
 
-type Values = {
+type Saved = {
   deliverables: Record<string, DeliverableState>
   understanding: UnderstandingState
+  nextStep?: string | null
 }
+type Baseline = Required<Saved>
+// The form edits the Next step as text; an empty field means none.
+type Values = Omit<Saved, 'nextStep'> & { nextStep: string }
 type Props = {
   studentId: string
   lesson: Lesson
-  initial?: Values
+  initial?: Saved
   refresh(): Promise<Detail>
   onDirtyChange(dirty: boolean): void
   nextStudent?: { name: string; href: string }
@@ -37,7 +44,9 @@ const options: { value: DeliverableState; label: string }[] = [
   { value: 'present', label: 'Present' },
   { value: 'not_yet_complete', label: 'Not yet complete' },
 ]
-function valuesFor(lesson: Lesson, initial?: Values): Values {
+const nextStepHint =
+  'Describe the work to do next, not the person. For example: Add alt text to the gallery images.'
+function valuesFor(lesson: Lesson, initial?: Saved): Values {
   return {
     deliverables: Object.fromEntries(
       lesson.deliverables.map((item) => [
@@ -46,7 +55,22 @@ function valuesFor(lesson: Lesson, initial?: Values): Values {
       ]),
     ),
     understanding: initial?.understanding ?? 'not_yet_assessed',
+    nextStep: initial?.nextStep ?? '',
   }
+}
+function baselineFor(saved?: Saved): Baseline | null {
+  return saved
+    ? {
+        deliverables: saved.deliverables,
+        understanding: saved.understanding,
+        nextStep: saved.nextStep ?? null,
+      }
+    : null
+}
+function limitMessage(length: number) {
+  const left = nextStepLimit - length
+  if (left <= 0) return 'No characters left.'
+  return left <= 20 ? '20 characters or fewer left.' : ''
 }
 
 export function LessonReviewForm({
@@ -59,14 +83,7 @@ export function LessonReviewForm({
 }: Props) {
   const id = useId()
   const [values, setValues] = useState(() => valuesFor(lesson, initial))
-  const [expected, setExpected] = useState<Values | null>(() =>
-    initial
-      ? {
-          deliverables: initial.deliverables,
-          understanding: initial.understanding,
-        }
-      : null,
-  )
+  const [expected, setExpected] = useState(() => baselineFor(initial))
   const [state, setState] = useState<SaveState>('clean')
   const [reloadError, setReloadError] = useState('')
   const [refreshError, setRefreshError] = useState(false)
@@ -87,20 +104,26 @@ export function LessonReviewForm({
   async function save() {
     setState('saving')
     setRefreshError(false)
+    const payload: Baseline = {
+      deliverables: values.deliverables,
+      understanding: values.understanding,
+      nextStep: normalizeNextStep(values.nextStep),
+    }
     try {
       const response = await fetch(
         `/api/students/${encodeURIComponent(studentId)}/reviews/${encodeURIComponent(lesson.id)}`,
         {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...values, expected }),
+          body: JSON.stringify({ ...payload, expected }),
         },
       )
       if (!response.ok) {
         setState(response.status === 409 ? 'conflict' : 'error')
         return
       }
-      setExpected(values)
+      setExpected(payload)
+      setValues(valuesFor(lesson, payload))
       setState('saved')
       onDirtyChange(false)
       try {
@@ -121,14 +144,7 @@ export function LessonReviewForm({
         (review) => review.lessonId === lesson.id,
       )
       setValues(valuesFor(lesson, latest))
-      setExpected(
-        latest
-          ? {
-              deliverables: latest.deliverables,
-              understanding: latest.understanding,
-            }
-          : null,
-      )
+      setExpected(baselineFor(latest))
       setState('clean')
       onDirtyChange(false)
     } catch {
@@ -203,6 +219,38 @@ export function LessonReviewForm({
               {selected
                 ? `${selected.label}: ${selected.meaning}`
                 : notYetAssessedLabel}
+            </p>
+          </Panel>
+          <Panel
+            className={`${styles.panel} ${styles.wide}`}
+            title="3. Next step"
+          >
+            <Field
+              id={`${id}-next-step`}
+              label="Next step (optional)"
+              hint={
+                <>
+                  <span>{nextStepHint}</span>{' '}
+                  <span className={styles.count}>
+                    {`${values.nextStep.length} of ${nextStepLimit} characters`}
+                  </span>
+                </>
+              }
+            >
+              <TextArea
+                maxLength={nextStepLimit}
+                value={values.nextStep}
+                onChange={(event) =>
+                  change({ ...values, nextStep: event.target.value })
+                }
+              />
+            </Field>
+            <p
+              className="sr-only"
+              aria-live="polite"
+              data-testid="next-step-limit"
+            >
+              {limitMessage(values.nextStep.length)}
             </p>
           </Panel>
         </div>

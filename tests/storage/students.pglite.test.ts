@@ -3,6 +3,8 @@ import { PGlite } from '@electric-sql/pglite'
 
 import {
   createStudentStore,
+  InvalidReviewError,
+  ReviewConflictError,
   StudentConflictError,
   StudentNotFoundError,
 } from '../../src/server/storage/students'
@@ -309,7 +311,7 @@ describe('PostgreSQL student storage', () => {
     )
     expect(
       await store.getLessonReview(bothSchools, student.id, 'week-1'),
-    ).toEqual(review)
+    ).toEqual({ ...review, nextStep: null })
     expect(await store.listAudit(bothSchools, student.id)).toMatchObject([
       { action: 'student.created' },
       {
@@ -348,7 +350,7 @@ describe('PostgreSQL student storage', () => {
     ).rejects.toThrow()
     expect(
       await store.getLessonReview(bothSchools, student.id, 'week-1'),
-    ).toEqual(changed)
+    ).toEqual({ ...changed, nextStep: null })
     expect(await store.listAudit(bothSchools, student.id)).toHaveLength(3)
   })
 
@@ -374,7 +376,7 @@ describe('PostgreSQL student storage', () => {
     )
     expect(await store.getStudent(bothSchools, student.id)).toEqual(student)
     expect(await store.listReviews(bothSchools, student.id)).toEqual([
-      { lessonId: 'week-1', ...review },
+      { lessonId: 'week-1', ...review, nextStep: null },
     ])
     await store.archiveStudent(actor, bothSchools, student.id)
     expect(await store.getStudent(bothSchools, student.id)).toBeNull()
@@ -459,7 +461,7 @@ describe('PostgreSQL student storage', () => {
     ).rejects.toThrow('Review changed')
     expect(
       await store.getLessonReview(bothSchools, student.id, 'week-1'),
-    ).toEqual(first)
+    ).toEqual({ ...first, nextStep: null })
     expect(await store.listAudit(bothSchools, student.id)).toHaveLength(2)
     await store.saveLessonReview(
       actor,
@@ -471,7 +473,276 @@ describe('PostgreSQL student storage', () => {
     )
     expect(
       await store.getLessonReview(bothSchools, student.id, 'week-1'),
-    ).toEqual(stale)
+    ).toEqual({ ...stale, nextStep: null })
+  })
+
+  describe('next step', () => {
+    const actor = { id: 'mentor-a', name: 'Mentor A' }
+    const other = { id: 'mentor-b', name: 'Mentor B' }
+    const work = {
+      deliverables: { 'week-1-live-preview': 'present' as const },
+      understanding: 'developing' as const,
+    }
+    // A made-up sentence that must never reach the audit log.
+    const sentinel = 'Add zebra-sentinel alt text to the gallery images.'
+
+    async function newStudent() {
+      const store = createStudentStore(database)
+      const student = await store.createStudent(actor, bothSchools, {
+        name: 'Test Student',
+        mentorName: 'Mentor A',
+        schoolId: 'school-maple',
+      })
+      return { store, id: student.id }
+    }
+    async function storedNextStep() {
+      const result = await postgres.query<{ next_step: string | null }>(
+        'SELECT next_step FROM lesson_reviews',
+      )
+      return result.rows.map((row) => row.next_step)
+    }
+
+    it('saves a trimmed one-line next step that every reader returns', async () => {
+      const { store, id } = await newStudent()
+      const saved = await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: '  Add a footer\r\n\n  with links.  ' },
+        null,
+      )
+      const expected = { ...work, nextStep: 'Add a footer with links.' }
+      expect(saved).toEqual(expected)
+      expect(await store.getLessonReview(bothSchools, id, 'week-1')).toEqual(
+        expected,
+      )
+      expect(await store.listReviews(bothSchools, id)).toEqual([
+        { lessonId: 'week-1', ...expected },
+      ])
+    })
+
+    it('returns no next step for a review saved without one', async () => {
+      const { store, id } = await newStudent()
+      expect(
+        await store.saveLessonReview(
+          actor,
+          bothSchools,
+          id,
+          'week-1',
+          work,
+          null,
+        ),
+      ).toEqual({ ...work, nextStep: null })
+      expect(await store.getLessonReview(bothSchools, id, 'week-1')).toEqual({
+        ...work,
+        nextStep: null,
+      })
+    })
+
+    it('clears the next step when it is empty or only spaces', async () => {
+      const { store, id } = await newStudent()
+      await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: 'Style the buttons.' },
+        null,
+      )
+      let previous: string | null = 'Style the buttons.'
+      for (const blank of ['', '   \n  ', null]) {
+        const saved = await store.saveLessonReview(
+          actor,
+          bothSchools,
+          id,
+          'week-1',
+          { ...work, nextStep: blank },
+          { ...work, nextStep: previous },
+        )
+        expect(saved.nextStep).toBeNull()
+        expect(await storedNextStep()).toEqual([null])
+        previous = null
+      }
+    })
+
+    it('accepts 280 characters after trimming and rejects 281 or a non-string', async () => {
+      const { store, id } = await newStudent()
+      const limit = 'a'.repeat(280)
+      await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: `  ${limit}  ` },
+        null,
+      )
+      expect(await storedNextStep()).toEqual([limit])
+      for (const invalid of ['a'.repeat(281), 42, { text: 'x' }]) {
+        await expect(
+          store.saveLessonReview(
+            actor,
+            bothSchools,
+            id,
+            'week-1',
+            { ...work, nextStep: invalid as never },
+            { ...work, nextStep: limit },
+          ),
+        ).rejects.toThrow(InvalidReviewError)
+      }
+      expect(await storedNextStep()).toEqual([limit])
+      expect(await store.listAudit(bothSchools, id)).toHaveLength(2)
+    })
+
+    it('keeps the stored next step when an older page sends no next step', async () => {
+      const { store, id } = await newStudent()
+      await store.saveLessonReview(
+        other,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: 'Add a footer.' },
+        null,
+      )
+      // An older page knows nothing of next steps, in the review or baseline.
+      const changed = { ...work, understanding: 'confident' as const }
+      const saved = await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        changed,
+        work,
+      )
+      expect(saved).toEqual({ ...changed, nextStep: 'Add a footer.' })
+      expect(await storedNextStep()).toEqual(['Add a footer.'])
+      expect((await store.listAudit(bothSchools, id))?.at(-1)?.after).toEqual({
+        ...changed,
+        lessonId: 'week-1',
+      })
+    })
+
+    it('requires the next step baseline when sending a next step', async () => {
+      const { store, id } = await newStudent()
+      await store.saveLessonReview(actor, bothSchools, id, 'week-1', work, null)
+      for (const expected of [work, { ...work, nextStep: 7 }]) {
+        await expect(
+          store.saveLessonReview(
+            actor,
+            bothSchools,
+            id,
+            'week-1',
+            { ...work, nextStep: 'Add a footer.' },
+            expected as never,
+          ),
+        ).rejects.toThrow(InvalidReviewError)
+      }
+      expect(await storedNextStep()).toEqual([null])
+    })
+
+    it("rejects a stale next step so one mentor can't overwrite another's", async () => {
+      const { store, id } = await newStudent()
+      await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: 'Add a footer.' },
+        null,
+      )
+      await store.saveLessonReview(
+        other,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: 'Add a header.' },
+        { ...work, nextStep: 'Add a footer.' },
+      )
+      await expect(
+        store.saveLessonReview(
+          actor,
+          bothSchools,
+          id,
+          'week-1',
+          { ...work, nextStep: 'Add a nav bar.' },
+          { ...work, nextStep: 'Add a footer.' },
+        ),
+      ).rejects.toThrow(ReviewConflictError)
+      expect(await storedNextStep()).toEqual(['Add a header.'])
+      expect(await store.listAudit(bothSchools, id)).toHaveLength(3)
+      // An empty baseline matches no stored next step.
+      const { store: second, id: fresh } = await newStudent()
+      await second.saveLessonReview(
+        actor,
+        bothSchools,
+        fresh,
+        'week-1',
+        work,
+        null,
+      )
+      await expect(
+        second.saveLessonReview(
+          actor,
+          bothSchools,
+          fresh,
+          'week-1',
+          { ...work, nextStep: 'Add a footer.' },
+          { ...work, nextStep: '' },
+        ),
+      ).resolves.toMatchObject({ nextStep: 'Add a footer.' })
+    })
+
+    it('records who changed the next step and when, never the text', async () => {
+      const { store, id } = await newStudent()
+      await store.saveLessonReview(
+        actor,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, nextStep: sentinel },
+        null,
+      )
+      await store.saveLessonReview(
+        other,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, understanding: 'confident', nextStep: sentinel },
+        { ...work, nextStep: sentinel },
+      )
+      await store.saveLessonReview(
+        other,
+        bothSchools,
+        id,
+        'week-1',
+        { ...work, understanding: 'confident', nextStep: null },
+        { ...work, understanding: 'confident', nextStep: sentinel },
+      )
+      const audit = await store.listAudit(bothSchools, id)
+      expect(
+        audit?.slice(1).map(({ actorId, after }) => [actorId, after]),
+      ).toEqual([
+        ['mentor-a', { ...work, lessonId: 'week-1', nextStepChanged: true }],
+        [
+          'mentor-b',
+          { ...work, understanding: 'confident', lessonId: 'week-1' },
+        ],
+        [
+          'mentor-b',
+          {
+            ...work,
+            understanding: 'confident',
+            lessonId: 'week-1',
+            nextStepChanged: true,
+          },
+        ],
+      ])
+      expect(audit?.[2].before).toEqual({ ...work, lessonId: 'week-1' })
+      const raw = await postgres.query<{ text: string }>(
+        'SELECT row_to_json(a)::text AS text FROM audit_events a',
+      )
+      for (const { text } of raw.rows) expect(text).not.toContain('zebra')
+    })
   })
 
   describe('restoring an archived student', () => {
@@ -548,7 +819,7 @@ describe('PostgreSQL student storage', () => {
       expect(await store.listStudents(bothSchools)).toEqual([student])
       expect(await store.listArchivedStudents(bothSchools)).toEqual([])
       expect(await store.listReviews(bothSchools, student.id)).toEqual([
-        { lessonId: 'week-1', ...review },
+        { lessonId: 'week-1', ...review, nextStep: null },
       ])
       const audit = await store.listAudit(bothSchools, student.id)
       expect(audit?.slice(0, -1)).toEqual(history)

@@ -27,6 +27,7 @@ it('migrates an empty schema, persists reviews across reconnects and rolls back 
   url.searchParams.set('options', `-c search_path=${schema}`)
   const database = createPostgresDatabase(url.toString())
   let studentId = ''
+  let savedNextStep = ''
   let savedReview = {
     deliverables: { 'week-1-live-preview': 'present' as const },
     understanding: 'developing' as 'developing' | 'confident' | 'needs_support',
@@ -84,6 +85,29 @@ it('migrates an empty schema, persists reviews across reconnects and rolls back 
     savedReview =
       candidates[
         outcomes.findIndex((outcome) => outcome.status === 'fulfilled')
+      ]
+    const nextSteps = ['Add a footer.', 'Add a header.']
+    const nextStepOutcomes = await Promise.allSettled(
+      nextSteps.map((nextStep) =>
+        store.saveLessonReview(
+          { id: 'mentor-d', name: 'Mentor D' },
+          scope,
+          student.id,
+          'week-1',
+          { ...savedReview, nextStep },
+          { ...savedReview, nextStep: null },
+        ),
+      ),
+    )
+    expect(
+      nextStepOutcomes.filter((outcome) => outcome.status === 'fulfilled'),
+    ).toHaveLength(1)
+    expect(
+      nextStepOutcomes.find((outcome) => outcome.status === 'rejected')?.reason,
+    ).toBeInstanceOf(ReviewConflictError)
+    savedNextStep =
+      nextSteps[
+        nextStepOutcomes.findIndex((outcome) => outcome.status === 'fulfilled')
       ]
     const baseline = {
       name: 'Concurrent Student',
@@ -175,9 +199,10 @@ it('migrates an empty schema, persists reviews across reconnects and rolls back 
       mentorName: 'Mentor A',
       schoolId: 'school-maple',
     })
-    expect(await store.getLessonReview(scope, studentId, 'week-1')).toEqual(
-      savedReview,
-    )
+    expect(await store.getLessonReview(scope, studentId, 'week-1')).toEqual({
+      ...savedReview,
+      nextStep: savedNextStep,
+    })
     expect(await store.listAudit(scope, studentId)).toMatchObject([
       { actorId: 'mentor-a', action: 'student.created' },
       {
@@ -189,6 +214,11 @@ it('migrates an empty schema, persists reviews across reconnects and rolls back 
         actorId: 'mentor-c',
         action: 'lesson.reviewed',
         after: { lessonId: 'week-1' },
+      },
+      {
+        actorId: 'mentor-d',
+        action: 'lesson.reviewed',
+        after: { lessonId: 'week-1', nextStepChanged: true },
       },
     ])
   } finally {

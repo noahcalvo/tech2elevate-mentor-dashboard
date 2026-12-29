@@ -473,6 +473,7 @@ it('saves a lesson review and displays refreshed attributed history', async () =
   expect(JSON.parse(String(put?.[1]?.body))).toEqual({
     deliverables: review.deliverables,
     understanding: review.understanding,
+    nextStep: null,
     expected: null,
   })
   await tab('Progress')
@@ -482,6 +483,60 @@ it('saves a lesson review and displays refreshed attributed history', async () =
   expect(screen.getByText(/Reviewed Week 1: Kickoff/)).toBeInTheDocument()
   expect(screen.getByText(/Sam Okafor/)).toBeInTheDocument()
   expect(screen.getByText(/Understanding: Developing/)).toBeInTheDocument()
+})
+
+it('shows the saved next step and reports a change to it in history, never the text', async () => {
+  const saved = {
+    lessonId: 'week-1',
+    deliverables: { 'week-1-live-preview': 'present' },
+    understanding: 'developing',
+    nextStep: 'Add a footer.',
+  }
+  const { lessonId, ...baseline } = saved
+  studentResponses = [response({ ...detail, reviews: [saved] })]
+  studentResponses.push(
+    response({
+      ...detail,
+      reviews: [{ ...saved, nextStep: 'Add a header.' }],
+      audit: [
+        {
+          actorName: 'Sam Okafor',
+          action: 'lesson.reviewed',
+          createdAt: '2026-01-02T00:00:00Z',
+          before: { lessonId, ...baseline, nextStep: undefined },
+          after: {
+            lessonId,
+            deliverables: saved.deliverables,
+            understanding: saved.understanding,
+            nextStepChanged: true,
+          },
+        },
+      ],
+    }),
+  )
+  show()
+  const field = await screen.findByRole('textbox', {
+    name: 'Next step (optional)',
+  })
+  expect(field).toHaveValue('Add a footer.')
+  fireEvent.change(field, { target: { value: 'Add a header.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save review' }))
+  expect(await screen.findByText('Review saved.')).toBeInTheDocument()
+  const put = jest
+    .mocked(fetch)
+    .mock.calls.find(([, init]) => init?.method === 'PUT')
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({
+    ...baseline,
+    nextStep: 'Add a header.',
+    expected: baseline,
+  })
+  await tab('Progress')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Recent changes (1)' }),
+  )
+  const history = screen.getByText(/Next step updated/).closest('ol, ul')
+  expect(history).toBeInTheDocument()
+  expect(history).not.toHaveTextContent(/Add a/)
 })
 
 it('keeps a draft after a failed save', async () => {

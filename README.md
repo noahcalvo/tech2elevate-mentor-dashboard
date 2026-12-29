@@ -15,9 +15,11 @@ the program and schools approve its use, retention and consent.
   class counts.
 - **Students** (`/students`): a filterable current-week roster (filters stay in
   the URL) and a progress-by-week matrix. Student reviews (`/students/:id`)
-  show one lesson at a time with Review, Progress and Record tabs, including
-  save, discard, conflict recovery, next student, change history, editing,
-  moving and archiving. Unsaved changes are guarded during in-app navigation.
+  show one lesson at a time with Review, Progress and Record tabs. A review
+  records work, understanding and an optional Next step: one line of up to 280
+  characters describing the work, not the person. The tabs include save,
+  discard, conflict recovery, next student, change history, editing, moving and
+  archiving. Unsaved changes are guarded during in-app navigation.
   **Archived students** lists a school's archived students, and any member of
   that school can restore one with their reviews and history intact.
 - **Curriculum** (`/curriculum`): the learning map, current-week marker,
@@ -59,7 +61,9 @@ have friendly messages; error stacks appear only in development.
 - **Audit:** changes to students, reviews, people and invites, new schools,
   active-week changes, and added or removed decks record the signed-in actor in
   an append-only audit table. The app's database login cannot update, delete or
-  truncate audit events, or change the schema.
+  truncate audit events, or change the schema. The audit table records only
+  that a Next step changed, never its text, so the text exists only on the
+  review.
 
 ## Local setup
 

@@ -39,3 +39,10 @@
     padding: 16px;
   }
 }
+.wide {
+  grid-column: 1 / -1;
+}
+.count {
+  display: block;
+  margin-top: 2px;
+}

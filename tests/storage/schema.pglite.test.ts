@@ -158,6 +158,78 @@ describe('schools schema', () => {
     expect(await events()).toHaveLength(9)
   })
 
+  it('stores a next step of 1 to 280 characters with visible text, or none', async () => {
+    await migrate(await readMigrations())
+    await insertSampleSchools(postgres)
+    await postgres.exec(`INSERT INTO students (id, name, mentor_name, school_id)
+      VALUES ('s', 'Avery Example', 'Mentor A', 'school-maple')`)
+    const save = (nextStep: string | null) =>
+      postgres.query(
+        `INSERT INTO lesson_reviews (student_id, lesson_id, deliverables, understanding, next_step)
+         VALUES ('s', 'week-1', '{}', 'developing', $1)
+         ON CONFLICT (student_id, lesson_id) DO UPDATE SET next_step = EXCLUDED.next_step`,
+        [nextStep],
+      )
+    for (const valid of [null, 'Add a footer.', 'a'.repeat(280)]) {
+      await expect(save(valid)).resolves.toBeDefined()
+    }
+    for (const invalid of ['', '  \n\t', 'a'.repeat(281)]) {
+      await expect(save(invalid)).rejects.toThrow('violates check constraint')
+    }
+  })
+
+  it('adds next steps without disturbing the version still running', async () => {
+    await postgres.exec('CREATE ROLE app_runtime NOLOGIN')
+    const migrations = await readMigrations()
+    const index = migrations.findIndex(({ name }) =>
+      name.endsWith('_lesson_review_next_step'),
+    )
+    expect(index).toBeGreaterThan(0)
+    await migrate(migrations.slice(0, index))
+    await insertSampleSchools(postgres)
+    await postgres.exec(`INSERT INTO students (id, name, mentor_name, school_id)
+      VALUES ('s', 'Avery Example', 'Mentor A', 'school-maple')`)
+    // The statements the deployed version sends when it saves a review.
+    const saveAsBefore = (understanding: string) =>
+      postgres.query(
+        `INSERT INTO lesson_reviews (student_id, lesson_id, deliverables, understanding)
+         VALUES ('s', 'week-1', $1::jsonb, $2)
+         ON CONFLICT (student_id, lesson_id) DO UPDATE SET deliverables = EXCLUDED.deliverables, understanding = EXCLUDED.understanding`,
+        [JSON.stringify({ 'week-1-live-preview': 'present' }), understanding],
+      )
+    const readAsBefore = async () =>
+      (
+        await postgres.query(
+          'SELECT deliverables, understanding FROM lesson_reviews WHERE student_id = $1 AND lesson_id = $2',
+          ['s', 'week-1'],
+        )
+      ).rows
+    await postgres.exec('SET ROLE app_runtime')
+    await saveAsBefore('developing')
+    await postgres.exec('RESET ROLE')
+
+    await migrate(migrations.slice(index))
+
+    expect(
+      (await postgres.query('SELECT next_step FROM lesson_reviews')).rows,
+    ).toEqual([{ next_step: null }])
+    await postgres.exec('SET ROLE app_runtime')
+    await postgres.query(
+      "UPDATE lesson_reviews SET next_step = 'Add a footer.' WHERE student_id = 's'",
+    )
+    await saveAsBefore('confident')
+    expect(await readAsBefore()).toEqual([
+      {
+        deliverables: { 'week-1-live-preview': 'present' },
+        understanding: 'confident',
+      },
+    ])
+    await postgres.exec('RESET ROLE')
+    expect(
+      (await postgres.query('SELECT next_step FROM lesson_reviews')).rows,
+    ).toEqual([{ next_step: 'Add a footer.' }])
+  })
+
   it('rejects a student with an unknown school', async () => {
     await migrate(await readMigrations())
 

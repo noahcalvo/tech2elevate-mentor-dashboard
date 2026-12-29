@@ -207,6 +207,45 @@ it('returns a conflict when the review changed after it was loaded', async () =>
   expect((await PUT(makeRequest('PUT', review), context)).status).toBe(409)
 })
 
+it('forwards a sent next step and returns the saved one, but never invents one for older pages', async () => {
+  mockViewer(testViewer())
+  const work = {
+    understanding: 'confident',
+    deliverables: { 'week-1-live-preview': 'present' },
+  }
+  store.saveLessonReview.mockResolvedValue({
+    ...work,
+    nextStep: 'Add a footer.',
+  })
+  for (const nextStep of ['  Add a footer. ', null, '']) {
+    const response = await PUT(
+      makeRequest('PUT', {
+        ...work,
+        nextStep,
+        expected: { ...work, nextStep: null },
+      }),
+      context,
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ...work,
+      nextStep: 'Add a footer.',
+    })
+    expect(store.saveLessonReview).toHaveBeenLastCalledWith(
+      { id: 'real-user', name: 'Real Mentor' },
+      new Set(['school-maple']),
+      'student',
+      'week-1',
+      { ...work, nextStep },
+      { ...work, nextStep: null },
+    )
+  }
+  await PUT(makeRequest('PUT', { ...work, expected: work }), context)
+  expect(store.saveLessonReview.mock.lastCall?.[4]).not.toHaveProperty(
+    'nextStep',
+  )
+})
+
 it('requires a review baseline before saving', async () => {
   mockViewer(testViewer())
   const review = {
